@@ -2,8 +2,10 @@
 (function () {
   'use strict';
   const E = window.E, u = E.u, S = E.store, D = E.data;
-  E.VERSION = '1.50.1';
+  E.VERSION = '1.52.0';
   E.CHANGELOG = [
+            { v: '1.52.0', f: '2026-12-06', t: 'Puntos extra de escalera al azar: el banco pasa de 8 a 27 ejercicios de la vida real (refrigerador, extractor, cafetera, lavadora, portón, alarma, tinaco, robot que tiende la cama, persiana, semáforo peatonal, microondas) con temporizadores y 6 de contadores CTU y CTD. Cada examen sale distinto: uno sencillo, uno intermedio, a veces un reto y siempre un contador, primero los que el grupo no ha visto, y la versión B con otros ejercicios. La clave dibuja contadores y RES. Pruebas funcionales con botellas de agua: carga progresiva de 100, 200 y 300 ml, carga sostenida 30 s, precisión y confiabilidad con 5 traslados al blanco (centro 4, anillo 2), hoja de registro por traslado y blanco imprimible a tamaño real.' },
+            { v: '1.51.0', f: '2026-12-06', t: 'Examen con ⭐ puntos extra de diagrama escalera: al generar eliges 2, 3 o 4 ejercicios sencillos (8 en el banco) y sus puntos; salen al final de las versiones A y B como opcionales, con la frase de que si no te salen no pasa nada, la lista de entradas y salidas y los rieles para dibujar; la clave trae la solución dibujada; se capturan por alumno (bien, ½ o no) y suman sin pasar del total. Pruebas funcionales del proyecto hidráulico con 1 motor (3er parcial): rúbricas de garra, brazo y grúa con 7 pruebas (diseño, hidráulica, motor, carga, precisión, 5 ciclos y explicación), guía de pruebas con materiales, estaciones y reglas, hoja de registro con preguntas, y bitácora con preguntas de hidráulica y motor.' },
             { v: '1.50.1', f: '2026-11-26', t: 'Panel del tutor: la asistencia de la boleta se muestra en días (1 por día) y a quién atender dice «5 de 11 días»' },
             { v: '1.50.0', f: '2026-11-26', t: 'Panel del tutor: lee la boleta grupal en PDF de control escolar y arma el semáforo de todas las materias, a quién atender primero, cómo va cada materia, la tarjeta en la ficha y el mensaje a casa' },
             { v: '1.49.0', f: '2026-11-25', t: 'Paquete 6 (innovar): asistente con Claude, lista con QR, inventario con QR, tu enseñanza en números, modo sin internet revisado y expediente del semestre en ZIP' },
