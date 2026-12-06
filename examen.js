@@ -115,7 +115,12 @@
   const resp = x => x.b.tipo === 'vf' ? (x.vf ? 'V' : 'F') : x.opts ? LET[x.ok] + ') ' + x.opts[x.ok] : 'Respuesta modelo: ' + x.r;
 
   /* ---------- resultados y análisis ---------- */
-  X.puntaje = (ex, aid) => { const r = (ex.res || {})[aid]; if (!r || r.np || !r.m) return null; const ks = Object.keys(r.m); if (!ks.length) return null; return (ex.items || []).reduce((s, it) => s + (Number(r.m[it.id]) || 0) * it.pts, 0); };
+  // v1.51: los ejercicios de puntos extra (diagrama escalera) suman a la calificación sin pasar del total del examen
+  // v1.52: la versión B puede llevar otros ejercicios (idsB) para que no se copien
+  const okEj = id => E.escEj && E.escEj.get(id);
+  X.extraIds = ex => { const x = ex.extra || {}, L = (x.ids || []).filter(okEj); (x.idsB || []).filter(okEj).forEach(id => { if (L.indexOf(id) < 0) L.push(id); }); return L; };
+  X.extraPts = (ex, aid) => { const r = (ex.res || {})[aid], p = Number((ex.extra || {}).pts) || 0; if (!r || r.np || !r.x) return 0; return X.extraVer(ex, r.v || 'A').reduce((s, id) => s + (Number(r.x[id]) || 0) * p, 0); };
+  X.puntaje = (ex, aid) => { const r = (ex.res || {})[aid]; if (!r || r.np || !r.m) return null; const ks = Object.keys(r.m); if (!ks.length) return null; const base = (ex.items || []).reduce((s, it) => s + (Number(r.m[it.id]) || 0) * it.pts, 0), x = X.extraPts(ex, aid); return x ? Math.min(Math.max(base, Number(ex.total) || base), base + x) : base; };
   X.analisis = (g, ex) => {
     const res = ex.res || {}, al = Object.keys(res).filter(aid => res[aid] && !res[aid].np && res[aid].m && Object.keys(res[aid].m).length);
     const rap = ex.rapido && Number(ex.rapido.pres) > 0 ? ex.rapido : null; if (!al.length && !rap) return null;
@@ -202,7 +207,9 @@
       '<label class="fld"><span>Puntos totales</span><input id="ex-total" type="number" min="10" max="200" value="100"></label>' +
       '<label class="fld"><span>Duración (min)</span><input id="ex-dur" type="number" min="20" max="200" value="' + fx.dur + '"></label>' +
       '<label class="fld"><span>Dificultad</span><select id="ex-mez">' + Object.keys(MEZ).map(k => '<option value="' + k + '">' + MEZ[k][0] + ' (' + MEZ[k][1].map(x => Math.round(x * 100)).join('/') + ')</option>').join('') + '</select></label>' +
-      '<label class="fld"><span>Preguntas abiertas (máximo)</span><input id="ex-ab" type="number" min="0" max="5" value="2"></label></div>' +
+      '<label class="fld"><span>Preguntas abiertas (máximo)</span><input id="ex-ab" type="number" min="0" max="5" value="2"></label>' +
+      '<label class="fld"><span>⭐ Ejercicios de puntos extra (diagrama escalera)</span><select id="ex-xn" data-ch="ex-xn">' + [0, 2, 3, 4].map(n => '<option value="' + n + '"' + (n === (E.ui.exXn || 0) ? ' selected' : '') + '>' + (n ? n + ' ejercicios' : 'Sin ejercicios extra') + '</option>').join('') + '</select></label>' +
+      '<label class="fld"><span>Puntos extra por ejercicio</span><input id="ex-xp" type="number" min="1" max="20" value="5"></label></div>' + extraSelHTML() +
       '<label class="switch"><input type="checkbox" id="ex-rep" checked><span>Agregar repaso de temas que salieron bajos en exámenes anteriores</span></label>' +
       '<p class="muted small">Dificultad = % de preguntas de recordar / comprender / aplicar.' + (malPct != null && malPct >= 0.4 ? ' <b>' + Math.round(malPct * 100) + '% del grupo va en rojo:</b> puedes usar "Más básica" para medir lo esencial y luego dar segunda oportunidad.' : '') + '</p>' +
       '<details class="sub" id="ex-vistos" open><summary>Temas que entran (' + Object.keys(horas).length + ')</summary>' + (Object.keys(horas).length ? '<ul class="risk">' + Object.keys(horas).sort((a, b) => horas[b] - horas[a]).map(t => '<li><span>' + esc(tTit(t)) + (deb[t] != null && deb[t] < 0.6 ? ' <span class="chip warn">salió bajo: ' + Math.round(deb[t] * 100) + '%</span>' : '') + '</span><span class="muted small">' + horas[t] + ' h · ' + Math.round(horas[t] / tot * 100) + '%</span></li>').join('') + '</ul>' : '<p class="muted small">Sin temas con preguntas en el banco para este parcial.</p>') + '</details>' +
@@ -211,13 +218,32 @@
     if (xs.length) h += card('<h3>Tus exámenes</h3><ul class="risk">' + xs.map(ex => { const r = X.analisis(g, ex); return '<li><a href="#/examen/' + ex.id + '"><b>' + esc(ex.titulo) + '</b></a><span class="small muted">' + u.fCorta(ex.fecha) + ' · ' + ex.items.length + ' preguntas' + (r ? ' · promedio ' + Math.round(r.prom / ex.total * 100) : '') + '</span></li>'; }).join('') + '</ul>');
     return h;
   }
+  // los ejercicios de escalera para elegir; se palomean solos los recomendados según cuántos quieras
+  function extraSelHTML() {
+    if (!E.escEj) return ''; const n = E.ui.exXn || 0, ES = E.escEj;
+    return '<div id="ex-xsel"' + (n ? '' : ' hidden') + '><label class="switch"><input type="checkbox" id="ex-xaz" checked><span>🎲 Al azar: cada examen sale con ejercicios distintos (primero los que el grupo no ha visto)</span></label>' +
+      '<label class="switch"><input type="checkbox" id="ex-xb" checked><span>La versión B con otros ejercicios (para que no se copien)</span></label>' +
+      '<details class="sub"><summary>O elige tú cuáles (' + ES.BANCO.length + ' en el banco)</summary><p class="muted small">Quita «Al azar» y palomea los que quieras. Salen al final del examen como opcionales, con la frase «' + esc(ES.FRASE) + '».</p>' +
+      ES.BANCO.map(e => '<label class="switch"><input type="checkbox" class="ex-xck" value="' + e.id + '"><span><b>' + esc(e.t) + '</b> <span class="chip">' + ES.NIV[e.niv] + '</span> <span class="chip">' + ES.CAT[e.cat] + '</span><br><small class="muted">' + esc(e.q) + '</small></span></label>').join('') + '</details></div>';
+  }
+  CH['ex-xn'] = el => { E.ui.exXn = Number(el.value) || 0; const d = document.getElementById('ex-xsel'); if (d) d.hidden = !E.ui.exXn; };
+  // ejercicios que ya salieron en otros exámenes del grupo
+  X.extraUsados = (g, salvo) => { const u2 = []; X.list(g).forEach(ex => { if (ex.id !== salvo) X.extraIds(ex).forEach(id => u2.push(id)); }); return u2; };
+  X.extraAzar = (g, id, n, conB) => { const ES = E.escEj, us = X.extraUsados(g, id), a = ES.azar(n, rng(hash(id + '|x' + Date.now())), us); return conB ? { ids: a, idsB: ES.azar(n, rng(hash(id + '|xB' + Date.now())), us.concat(a)) } : { ids: a }; };
   CH['ex-pid'] = el => { E.ui.exPid = el.value; E.ui.exFecha = null; E.render(); };
   CH['ex-fecha'] = el => { E.ui.exPid = val('ex-pid'); E.ui.exFecha = el.value; E.render(); };
   A['ex-gen'] = () => {
     const g = D.grupoActual(), pid = val('ex-pid'), p = C.parcial(pid), id = u.uid('exa');
     const o = { pid: pid, fecha: val('ex-fecha') || p.fin, n: Math.max(5, Math.min(40, Number(val('ex-n')) || 15)), total: Math.max(10, Number(val('ex-total')) || 100), dur: Number(val('ex-dur')) || 50, mezcla: val('ex-mez') || 'eq', abiertas: Math.max(0, Number(val('ex-ab')) || 0), repaso: !!(document.getElementById('ex-rep') || {}).checked, seed: id };
     const r = X.generar(g, o); if (!r.items.length) { u.toast('No hay temas con preguntas para ese parcial', 'err'); return; }
-    S.put(KX(g, id), { id: id, parcial: pid, titulo: 'Examen del ' + p.nombre, fecha: o.fecha, dur: o.dur, total: o.total, mezcla: o.mezcla, abiertas: o.abiertas, seed: id, items: r.items, horas: r.horas, rep: r.rep, creado: new Date().toISOString(), res: {} });
+    const xn = Number(val('ex-xn')) || 0, xaz = !!(document.getElementById('ex-xaz') || {}).checked, xb = !!(document.getElementById('ex-xb') || {}).checked; let xt = null;
+    if (xn) {
+      let man = [...document.querySelectorAll('.ex-xck:checked')].map(c => c.value);
+      if (xaz || !man.length) xt = X.extraAzar(g, id, xn, xb);
+      else { man = man.slice(0, xn); const r2 = X.extraAzar(g, id, xn, xb); r2.ids.forEach(x => { if (man.length < xn && man.indexOf(x) < 0) man.push(x); }); xt = { ids: man }; if (xb && man.length) xt.idsB = E.escEj.azar(man.length, rng(hash(id + '|xB')), X.extraUsados(g, id).concat(man)); }
+    }
+    const xids = xt ? xt.ids : [];
+    S.put(KX(g, id), { id: id, parcial: pid, titulo: 'Examen del ' + p.nombre, fecha: o.fecha, dur: o.dur, total: o.total, mezcla: o.mezcla, abiertas: o.abiertas, seed: id, items: r.items, horas: r.horas, rep: r.rep, extra: xids.length ? Object.assign(xt, { pts: Math.max(1, Math.min(20, Number(val('ex-xp')) || 5)) }) : null, creado: new Date().toISOString(), res: {} });
     const ex0 = X.get(g, id); if (ex0 && !X.libres(g, ex0).length) X.nuevaAct(g, ex0);
     location.hash = '#/examen/' + id; u.toast('Examen listo: revísalo y cambia lo que quieras. Sus resultados caerán solos en Calificaciones.', 'ok', 5000);
   };
@@ -244,9 +270,36 @@
       '<div class="row gap">' + btn('🔄 Cambiar', 'ex-cambiar', 'data-id="' + ex.id + '" data-it="' + x.id + '"', 'small ghost') + btn(icon('trash'), 'ex-quitar', 'data-id="' + ex.id + '" data-it="' + x.id + '" aria-label="Quitar pregunta"', 'small ghost') + '</div></li>').join('') + '</ol>' +
       '<div class="row gap wrap"><select id="ex-add-t">' + otros.map(t => '<option value="' + t + '" ' + (temasEx.indexOf(t) >= 0 ? '' : '') + '>' + esc(tTit(t)) + '</option>').join('') + '</select>' + btn(icon('plus') + ' Agregar pregunta de este tema', 'ex-agregar', 'data-id="' + ex.id + '"', 'small') + '</div>' +
       '<p class="muted small">Al agregar o quitar, los puntos se reparten de nuevo para sumar ' + ex.total + '.</p>');
+    h += extraCardHTML(ex);
     h += '<div class="row end gap">' + btn('↺ Generar otro', 'ex-regen', 'data-id="' + ex.id + '"', 'small ghost') + btn(icon('trash') + ' Borrar examen', 'ex-borrar', 'data-id="' + ex.id + '"', 'small ghost danger') + '</div>';
     return h;
   }
+  function extraCardHTML(ex) {
+    if (!E.escEj) return ''; const ES = E.escEj, x = ex.extra || {}, d = 'data-id="' + ex.id + '"', p = Number(x.pts) || 5;
+    if (!X.extraIds(ex).length) return card('<h3>⭐ Puntos extra: diagrama escalera</h3><p class="muted small">Agrega 2 a 4 ejercicios de diagrama escalera al final del examen, al azar entre ' + ES.BANCO.length + ' situaciones de la vida real (con temporizadores y contadores). Son opcionales: si los resuelven bien suman puntos extra; si no, no pasa nada.</p>' + btn('🎲 Agregar 3 al azar (la B con otros)', 'ex-x-ini', d, 'small primary'));
+    const listas = (x.idsB || []).length ? [['ids', 'Versión A'], ['idsB', 'Versión B']] : [['ids', 'Versiones A y B']];
+    const lista = (k, tit) => { const ids = (x[k] || []).filter(okEj), libres = ES.BANCO.filter(e => ids.indexOf(e.id) < 0), dl = d + ' data-l="' + k + '"';
+      return '<h4>' + tit + ' · ' + ids.length + ' ejercicios</h4><ol class="ex-list">' + ids.map(id => { const e = ES.get(id); return '<li><div class="ex-hd"><span class="chip brand">' + ES.CAT[e.cat] + '</span><span class="chip">' + ES.NIV[e.niv] + '</span><b class="ex-pts">+' + p + ' pts</b></div><p><b>' + esc(e.t) + ':</b> ' + esc(e.q) + '</p>' +
+        '<details class="sub"><summary>Ver solución</summary><div style="max-width:420px;background:#fff;border-radius:8px;padding:4px">' + ES.svg(e.sol) + '</div></details>' +
+        '<div class="row gap">' + btn('🔄 Cambiar', 'ex-x-cam', dl + ' data-x="' + id + '"', 'small ghost') + btn(icon('trash'), 'ex-x-del', dl + ' data-x="' + id + '" aria-label="Quitar ejercicio"', 'small ghost') + '</div></li>'; }).join('') + '</ol>' +
+        (ids.length < 4 && libres.length ? '<div class="row gap wrap"><select id="ex-x-add-' + k + '">' + libres.map(e => '<option value="' + e.id + '">' + esc(e.t) + ' (' + ES.NIV[e.niv] + ', ' + ES.CAT[e.cat] + ')</option>').join('') + '</select>' + btn(icon('plus') + ' Agregar', 'ex-x-add', dl, 'small') + '</div>' : ''); };
+    return card('<h3>⭐ Puntos extra: diagrama escalera</h3>' +
+      '<div class="fgrid"><label class="fld"><span>Puntos extra por ejercicio</span><input type="number" min="1" max="20" value="' + p + '" data-ch="ex-x-pts" ' + d + '></label></div>' +
+      '<label class="fld"><span>Frase para el alumno</span><textarea rows="2" data-ch="ex-x-frase" ' + d + '>' + esc(x.frase || ES.FRASE) + '</textarea></label>' +
+      '<p class="small">Hasta <b>' + (x.ids || []).length * p + ' puntos extra</b> por alumno, sin pasar de ' + ex.total + '.</p>' +
+      listas.map(l => lista(l[0], l[1])).join('') +
+      '<div class="row gap wrap">' + btn('🎲 Otros al azar', 'ex-x-ini', d + ' data-n="' + ((x.ids || []).length || 3) + '"', 'small') + (listas.length === 1 ? btn('La B con otros ejercicios', 'ex-x-b', d, 'small ghost') : btn('La B con los mismos', 'ex-x-b', d + ' data-quitar="1"', 'small ghost')) + '</div>' +
+      '<p class="muted small">Salen al final del examen con el espacio y los rieles para dibujar; la solución dibujada va en la clave. Se califican en «Capturar resultados» por alumno, según su versión.</p>');
+  }
+  const xl = el => el.dataset.l === 'idsB' ? 'idsB' : 'ids';
+  const limpiaX = ex => { const x = ex.extra; if (!x) return; if (x.idsB && !x.idsB.length) delete x.idsB; if (!(x.ids || []).length && !(x.idsB || []).length) ex.extra = null; else if (!(x.ids || []).length) { x.ids = x.idsB; delete x.idsB; } };
+  A['ex-x-ini'] = el => { const g = D.grupoActual(), ex0 = X.get(g, el.dataset.id), n = Number(el.dataset.n) || 3, r = X.extraAzar(g, el.dataset.id, n, !ex0.extra || !!(ex0.extra.idsB || []).length || !el.dataset.n); updEx(el.dataset.id, ex => { const x = ex.extra || { pts: 5 }; x.ids = r.ids; if (r.idsB) x.idsB = r.idsB; else delete x.idsB; ex.extra = x; }); };
+  A['ex-x-b'] = el => { const g = D.grupoActual(), ex0 = X.get(g, el.dataset.id); updEx(el.dataset.id, ex => { const x = ex.extra; if (!x) return; if (el.dataset.quitar) delete x.idsB; else x.idsB = E.escEj.azar((x.ids || []).length || 3, rng(hash(ex.id + '|xB' + Date.now())), X.extraUsados(g, ex.id).concat(x.ids || [])); }); };
+  CH['ex-x-pts'] = el => updEx(el.dataset.id, ex => { ex.extra = ex.extra || { ids: [] }; ex.extra.pts = Math.max(1, Math.min(20, Number(el.value) || 5)); });
+  CH['ex-x-frase'] = el => updEx(el.dataset.id, ex => { ex.extra = ex.extra || { ids: [] }; const v = el.value.trim(); if (v && v !== E.escEj.FRASE) ex.extra.frase = v; else delete ex.extra.frase; });
+  A['ex-x-del'] = el => updEx(el.dataset.id, ex => { const x = ex.extra || {}, k = xl(el); x[k] = (x[k] || []).filter(i => i !== el.dataset.x); limpiaX(ex); });
+  A['ex-x-add'] = el => updEx(el.dataset.id, ex => { const k = xl(el), v = val('ex-x-add-' + k); if (!v) return; const x = ex.extra = ex.extra || { ids: [], pts: 5 }; x[k] = x[k] || []; if (x[k].indexOf(v) < 0 && x[k].length < 4) x[k].push(v); });
+  A['ex-x-cam'] = el => updEx(el.dataset.id, ex => { const x = ex.extra || {}, k = xl(el), L0 = x[k] || [], i = L0.indexOf(el.dataset.x); if (i < 0) return; const e0 = E.escEj.get(el.dataset.x), todos = X.extraIds(ex), L = E.escEj.BANCO.filter(e => todos.indexOf(e.id) < 0), pref = L.filter(e => e.cat === e0.cat && e.niv === e0.niv), pref2 = L.filter(e => e.cat === e0.cat), c = pref.length ? pref : pref2.length ? pref2 : L; if (!c.length) return; L0[i] = c[Math.floor(Math.random() * c.length)].id; });
   const updEx = (id, fn) => { const g = D.grupoActual(); S.update(KX(g, id), fn, {}); const ex = X.get(g, id); if (ex) X.sync(g, ex); };
   CH['ex-campo'] = el => updEx(el.dataset.id, ex => { const f = el.dataset.f; let v = el.value; if (f === 'dur' || f === 'total') v = Math.max(1, Number(v) || 0); ex[f] = v; if (f === 'total') X.puntos(ex.items, ex.total); });
   A['ex-cambiar'] = el => updEx(el.dataset.id, ex => {
@@ -292,13 +345,30 @@
         h += '</div>';
       });
     });
+    h += extraPrint(ex, v, its.length);
     E.print.run(h + '</div>', { title: ex.titulo + ' ' + v, margin: '10mm' });
   };
+  // los ejercicios extra en el orden de cada versión (la B los revuelve)
+  X.extraVer = (ex, v) => { const x = ex.extra || {}, a = (x.ids || []).filter(okEj), b = (x.idsB || []).filter(okEj); return v === 'B' ? (b.length ? b : shuffle(a, rng(hash(ex.seed + '|xB')))) : a; };
+  function extraPrint(ex, v, nPrev) {
+    const ids = X.extraVer(ex, v); if (!ids.length) return ''; const ES = E.escEj, x = ex.extra || {}, p = Number(x.pts) || 5;
+    return '<div class="ex-sec" style="margin-top:4mm"><b>⭐ Ejercicios de puntos extra · diagrama escalera</b> <span class="tiny">(opcionales, +' + p + ' pts cada uno)</span></div>' +
+      '<div style="border:1.5px dashed #000;border-radius:2mm;padding:2mm 3mm;margin:1.5mm 0 2.5mm;font-size:9.5pt"><b>¡Ojo!</b> ' + esc(x.frase || ES.FRASE) + '</div>' +
+      '<p class="tiny">Dibuja el diagrama escalera entre los rieles: contactos (NA o NC) a la izquierda y la carga (bobina, foco, motor, temporizador TON o contador) a la derecha. Escribe el nombre arriba de cada símbolo. Contadores: CTU cuenta hacia arriba, CTD hacia abajo y RES los reinicia.</p>' +
+      ids.map((id, i) => { const e = ES.get(id), al = Math.max(120, Math.round(ES.alto(e.sol) * 1.25) + 20);
+        return '<div class="ex-it" style="break-inside:avoid;page-break-inside:avoid;margin-bottom:3mm"><p><b>Extra ' + (i + 1) + '. ' + esc(e.t) + '.</b> ' + esc(e.q) + ' <span class="ex-p">(+' + p + ' pts)</span></p>' +
+          '<div style="display:flex;gap:3mm;align-items:flex-start"><div style="flex:0 0 52mm;font-size:8.5pt">' + ES.ioHTML(e) + '</div><div style="flex:1;border:1px solid #888;border-radius:1.5mm;padding:1mm">' + ES.blanco(al) + '</div></div></div>'; }).join('') +
+      '<style>.esc-io{border-collapse:collapse;width:100%}.esc-io th,.esc-io td{border:1px solid #000;padding:.6mm 1.2mm;text-align:left}.esc-io th{background:#eee}</style>';
+  }
   A['ex-clave'] = el => {
     const g = D.grupoActual(), ex = X.get(g, el.dataset.id); if (!ex) return;
     const tabla = v => { const its = X.version(ex, v); return '<div class="ex-sec"><b>Versión ' + v + '</b></div><table class="grid"><thead><tr><th>No.</th><th class="l">Respuesta</th><th>Pts</th><th class="l">Tema</th></tr></thead><tbody>' +
       its.map(x => '<tr><td class="c">' + x.n + '</td><td>' + esc(resp(x)) + (x.b.tipo === 'calc' ? '<br><span class="tiny">' + esc(x.r) + '</span>' : '') + '</td><td class="c">' + u.round(x.pts, 1) + '</td><td class="tiny">' + esc(tTit(x.b.tema)) + '</td></tr>').join('') + '</tbody></table>'; };
-    E.print.run('<div class="pr exam"><div class="p-title">CLAVE DE RESPUESTAS · ' + esc(ex.titulo.toUpperCase()) + '</div><p class="tiny c">Grupo ' + esc(g.nombre) + ' · ' + u.fFecha(ex.fecha) + ' · ' + ex.total + ' puntos · solo para el docente</p>' + tabla('A') + tabla('B') + '</div>', { title: 'Clave ' + ex.titulo, margin: '10mm' });
+    const xs = X.extraIds(ex), ES = E.escEj, xa = X.extraVer(ex, 'A'), xb = X.extraVer(ex, 'B');
+    const donde = id => [xa.indexOf(id) >= 0 ? 'versión A: Extra ' + (xa.indexOf(id) + 1) : '', xb.indexOf(id) >= 0 ? 'versión B: Extra ' + (xb.indexOf(id) + 1) : ''].filter(Boolean).join(' · ');
+    const extra = xs.length ? '<div class="ex-sec" style="margin-top:4mm"><b>⭐ Puntos extra · soluciones de diagrama escalera</b> <span class="tiny">(+' + (Number((ex.extra || {}).pts) || 5) + ' pts cada uno; bien = completo, ½ = idea correcta con un error)</span></div>' +
+      xs.map(id => { const e = ES.get(id); return '<div style="break-inside:avoid;page-break-inside:avoid;margin:2mm 0 3mm"><p><b>' + esc(e.t) + '</b> <span class="tiny">· ' + donde(id) + '</span></p><div style="max-width:125mm">' + ES.svg(e.sol) + '</div></div>'; }).join('') : '';
+    E.print.run('<div class="pr exam"><div class="p-title">CLAVE DE RESPUESTAS · ' + esc(ex.titulo.toUpperCase()) + '</div><p class="tiny c">Grupo ' + esc(g.nombre) + ' · ' + u.fFecha(ex.fecha) + ' · ' + ex.total + ' puntos · solo para el docente</p>' + tabla('A') + tabla('B') + extra + '</div>', { title: 'Clave ' + ex.titulo, margin: '10mm' });
   };
 
   /* ---------- captura ---------- */
@@ -322,14 +392,20 @@
       '<select data-ch="ex-al" data-id="' + ex.id + '" aria-label="Alumno">' + al.map(x => '<option value="' + x.id + '" ' + (x.id === sel.id ? 'selected' : '') + '>' + x.num + '. ' + esc(x.nombre) + (res[x.id] ? ' ✓' : '') + '</option>').join('') + '</select>' +
       btn('›', 'ex-al', 'data-id="' + ex.id + '" data-aid="' + (next || sel).id + '" aria-label="Siguiente"' + (next ? '' : ' disabled')) + '</div>' +
       '<div class="row gap wrap"><span class="small">Versión:</span><div class="cl-seg">' + ['A', 'B'].map(x => btn(x, 'ex-ver', 'data-id="' + ex.id + '" data-aid="' + sel.id + '" data-v="' + x + '"', 'small' + (v === x ? ' on' : ''))).join('') + '</div>' + btn(r.np ? '↺ Sí presentó' : 'No presentó', 'ex-np', 'data-id="' + ex.id + '" data-aid="' + sel.id + '"', 'small ghost') + '</div>' +
-      '<div class="lb-res"><span><b>' + esc(sel.nombre) + '</b></span><span class="g ' + (pts == null ? 'na' : H.gclass(pts / ex.total * 100)) + '">' + (r.np ? 'NP' : pts == null ? '—' : u.round(pts, 1) + ' / ' + ex.total) + '</span></div>' +
+      '<div class="lb-res"><span><b>' + esc(sel.nombre) + '</b>' + (X.extraPts(ex, sel.id) ? ' <small class="okc">⭐ +' + u.round(X.extraPts(ex, sel.id), 1) + ' extra</small>' : '') + '</span><span class="g ' + (pts == null ? 'na' : H.gclass(pts / ex.total * 100)) + '">' + (r.np ? 'NP' : pts == null ? '—' : u.round(pts, 1) + ' / ' + ex.total) + '</span></div>' +
       (r.np ? '<p class="muted small">Marcado como no presentó.</p>' : '<ul class="lb-rev">' + its.map(x => { const val = m[x.id]; return '<li><div class="lb-t"><b>' + x.n + '.</b> ' + esc(x.q.length > 90 ? x.q.slice(0, 88) + '…' : x.q) + ' <small class="muted">· ' + esc(x.b.tipo === 'vf' ? (x.vf ? 'V' : 'F') : x.opts ? LET[x.ok] + ')' : 'abierta') + ' · ' + u.round(x.pts, 1) + ' pts</small></div><div class="cl-seg">' +
         btn('✓ Bien', 'ex-m', 'data-id="' + ex.id + '" data-aid="' + sel.id + '" data-it="' + x.id + '" data-v="1"', 'small' + (val === 1 ? ' on ok' : '')) + (x.b.tipo === 'calc' || x.b.tipo === 'ab' ? btn('½ Parcial', 'ex-m', 'data-id="' + ex.id + '" data-aid="' + sel.id + '" data-it="' + x.id + '" data-v="0.5"', 'small' + (val === 0.5 ? ' on warn' : '')) : '') +
-        btn('✗ Mal', 'ex-m', 'data-id="' + ex.id + '" data-aid="' + sel.id + '" data-it="' + x.id + '" data-v="0"', 'small' + (val === 0 ? ' on bad' : '')) + '</div></li>'; }).join('') + '</ul>' +
+        btn('✗ Mal', 'ex-m', 'data-id="' + ex.id + '" data-aid="' + sel.id + '" data-it="' + x.id + '" data-v="0"', 'small' + (val === 0 ? ' on bad' : '')) + '</div></li>'; }).join('') + '</ul>' + extraCapHTML(ex, sel, r, v) +
         '<div class="row gap wrap">' + btn('✓ Todo bien (luego marca las malas)', 'ex-todo', 'data-id="' + ex.id + '" data-aid="' + sel.id + '"', 'small') + (next ? btn('Siguiente alumno ›', 'ex-al', 'data-id="' + ex.id + '" data-aid="' + next.id + '"', 'small primary') : '') + '</div>') +
       '<p class="muted small">Lo que no marques cuenta como mal. ' + (a ? 'La calificación se escribe sola en «' + esc(a.nombre) + '».' : '') + '</p>');
     return h;
   }
+  function extraCapHTML(ex, sel, r, v) {
+    const ids = X.extraVer(ex, v); if (!ids.length) return ''; const xm = r.x || {}, p = Number((ex.extra || {}).pts) || 5, d = 'data-id="' + ex.id + '" data-aid="' + sel.id + '"';
+    return '<p class="small mt"><b>⭐ Puntos extra (escalera)</b> · +' + p + ' cada uno; si no lo hizo o está mal, déjalo así: no resta.</p><ul class="lb-rev">' + ids.map((id, i) => { const e = E.escEj.get(id), val = xm[id];
+      return '<li><div class="lb-t"><b>Extra ' + (i + 1) + '.</b> ' + esc(e.t) + '</div><div class="cl-seg">' + btn('✓ Bien', 'ex-xm', d + ' data-x="' + id + '" data-v="1"', 'small' + (val === 1 ? ' on ok' : '')) + btn('½', 'ex-xm', d + ' data-x="' + id + '" data-v="0.5"', 'small' + (val === 0.5 ? ' on warn' : '')) + btn('✗ No', 'ex-xm', d + ' data-x="' + id + '" data-v="0"', 'small' + (val === 0 ? ' on bad' : '')) + '</div></li>'; }).join('') + '</ul>';
+  }
+  A['ex-xm'] = el => updRes(el.dataset.id, el.dataset.aid, r => { r.x = r.x || {}; const v = Number(el.dataset.v); if (r.x[el.dataset.x] === v) delete r.x[el.dataset.x]; else r.x[el.dataset.x] = v; });
   A['ex-modo'] = el => { E.ui.exModo = el.dataset.m; E.render(); };
   A['ex-foto'] = el => { E.ui.exModo = 'foto'; location.hash = '#/examen/' + el.dataset.id + '/captura'; };
   A['ex-al'] = el => { (E.ui.exSel = E.ui.exSel || {})[el.dataset.id] = el.dataset.aid; E.render(); };
