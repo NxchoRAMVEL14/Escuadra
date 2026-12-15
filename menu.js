@@ -92,6 +92,7 @@
       ['cobros', 'clip', 'Cobros de impresiones', 'Quién te pagó las copias y quién debe'],
       ['precierre', 'check', 'Pre-cierre', 'Lo que falta para el acta'],
       ['finsem', 'check', 'Cierre de semestre', 'Pasos, tabla final y extraordinarios'],
+      ['regul', 'book', 'Regularización', 'Curso, examen y acta de los que reprueban'],
       ['consejo', 'chart', 'Consejo técnico', 'Reporte de cada grupo: imprimir o proyectar'],
       ['resultadosmas', 'chart', 'Resultados', 'Indicadores, juntas y autoevaluación'],
       ['calendario', 'cal', 'Calendario', 'Parciales, asuetos y horas'],

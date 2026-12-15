@@ -124,7 +124,7 @@ const r2 = await ev(async r0 => {
   location.hash = '#/proyecto/' + p3.id; await new Promise(r => setTimeout(r, 300));
   E.actions['pj-copiar']({ dataset: { pid: p3.id } }); await new Promise(r => setTimeout(r, 200)); E.actions['pj-edit-ok']({ dataset: { pid: p3.id } }); await new Promise(r => setTimeout(r, 400));
   const txt = document.getElementById('view').innerText, b = document.querySelector('[data-act=pfi-mej-ok]'); if (b) b.click(); await new Promise(r => setTimeout(r, 300));
-  const hechas = ((E.pruebas.doc(g, p3.id).hechas || {})); return { p3: p3.nombre, mej: /Plan de mejora \(del 2º parcial\)/.test(txt) && /Reforzar la base con escuadras/.test(txt) && /Corregir los planos en FreeCAD/.test(txt), una: Object.keys(hechas).length === 1 && Object.keys(Object.values(hechas)[0]).length === 1, tarjeta: /Pruebas físicas y bitácora de fallas/.test(txt) };
+  const hechas = ((E.pruebas.doc(g, p3.id).hechas || {})); return { p3: p3.nombre, mej: /Plan de mejora \(del 2º parcial\)/.test(txt) && /Reforzar la base con escuadras/.test(txt) && /Corregir los planos en FreeCAD/.test(txt), una: Object.keys(hechas).length === 1 && Object.keys(Object.values(hechas)[0]).length === 1, tarjeta: /Pruebas funcionales: hidráulica y motor|Pruebas físicas y bitácora de fallas/.test(txt) };
 }, r0);
 await p.screenshot({ path: OUT + '/p3.png', fullPage: false });
 ok('en el 3er parcial el equipo ve sus 3 mejoras y las palomea', !r2.sin && r2.mej && r2.una && r2.tarjeta, JSON.stringify(r2));

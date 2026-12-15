@@ -68,7 +68,7 @@
 
   /* ---------- generar ---------- */
   X.generar = (g, o) => {
-    const rnd = rng(hash(o.seed)), horas = X.temasVistos(g, o.pid, o.fecha), deb = X.debilidad(g);
+    const rnd = rng(hash(o.seed)), horas = o.horas || X.temasVistos(g, o.pid, o.fecha), deb = X.debilidad(g);
     let temas = Object.keys(horas);
     const peso = {}; temas.forEach(t => { peso[t] = horas[t] * (deb[t] != null && deb[t] < 0.6 ? 1.5 : 1); });
     const rep = o.repaso ? Object.keys(deb).filter(t => temas.indexOf(t) < 0 && deb[t] < 0.6 && (E.BANCO || []).some(b => b.tema === t)).sort((a, b) => deb[a] - deb[b]).slice(0, 2) : [];
@@ -161,6 +161,7 @@
     return X.libres(g, ex).length ? null : X.nuevaAct(g, ex);
   };
   X.sync = (g, ex) => {
+    if (ex.regul) return;   // v1.53.0: el de regularización no toca las calificaciones de los parciales
     if (!(ex.actId && S.get(kAct(g, ex.actId))) && !Object.keys(ex.res || {}).length) return;
     const id = X.enlaza(g, ex); if (!id) return; const k = kAct(g, id), a = S.get(k); if (!a) return; const notas = Object.assign({}, a.notas || {});
     const propia = a.examen === ex.id, mx = propia ? Number(ex.total) : (Number(a.max) > 0 ? Number(a.max) : 100);
@@ -256,7 +257,7 @@
       '<div class="fgrid"><label class="fld"><span>Fecha</span><input type="date" value="' + esc(ex.fecha) + '" data-ch="ex-campo" data-id="' + ex.id + '" data-f="fecha"></label><label class="fld"><span>Duración (min)</span><input type="number" value="' + ex.dur + '" data-ch="ex-campo" data-id="' + ex.id + '" data-f="dur"></label><label class="fld"><span>Puntos totales</span><input type="number" value="' + ex.total + '" data-ch="ex-campo" data-id="' + ex.id + '" data-f="total"></label></div>' +
       '<p class="small">' + ex.items.length + ' preguntas · ' + ex.total + ' puntos · recordar ' + niv[1] + ' · comprender ' + niv[2] + ' · aplicar ' + niv[3] + '</p>' +
       '<div class="row gap wrap">' + btn(icon('print') + ' Versión A', 'ex-print', 'data-id="' + ex.id + '" data-v="A"', 'primary') + btn(icon('print') + ' Versión B', 'ex-print', 'data-id="' + ex.id + '" data-v="B"') + btn(icon('print') + ' Clave de respuestas', 'ex-clave', 'data-id="' + ex.id + '"') +
-      (a ? link('Ver en Calificaciones', 'actividad/' + a.id, 'small') : '') + '</div>' + destHTML(g, ex) +
+      (a ? link('Ver en Calificaciones', 'actividad/' + a.id, 'small') : '') + '</div>' + (ex.regul ? '<p class="small">📚 Examen de regularización: sus resultados van a ' + link('Regularización', 'regul', 'small') + ' (no cambian los parciales).</p>' : destHTML(g, ex)) +
       '<p class="muted small">Versión B: mismas preguntas en otro orden, opciones revueltas y otros datos en los problemas.</p>' +
       (E.omr ? '<div class="row gap wrap">' + btn(icon('print') + ' Hoja de respuestas (burbujas)', 'omr-print', 'data-id="' + ex.id + '" data-m="alumnos"', 'small') + btn('📷 Calificar con foto', 'ex-foto', 'data-id="' + ex.id + '"', 'small') + '</div>' : ''));
     h += card('<h3>📐 Tabla de especificaciones</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th class="l">Tema</th><th>Horas vistas</th><th>Preguntas</th><th>Puntos</th><th>%</th></tr></thead><tbody>' +
@@ -286,7 +287,7 @@
     return card('<h3>⭐ Puntos extra: diagrama escalera</h3>' +
       '<div class="fgrid"><label class="fld"><span>Puntos extra por ejercicio</span><input type="number" min="1" max="20" value="' + p + '" data-ch="ex-x-pts" ' + d + '></label></div>' +
       '<label class="fld"><span>Frase para el alumno</span><textarea rows="2" data-ch="ex-x-frase" ' + d + '>' + esc(x.frase || ES.FRASE) + '</textarea></label>' +
-      '<p class="small">Hasta <b>' + (x.ids || []).length * p + ' puntos extra</b> por alumno, sin pasar de ' + ex.total + '.</p>' +
+      (x.cuenta ? '<p class="small">Valen <b>' + (x.ids || []).length * p + ' de los ' + ex.total + ' puntos</b> del examen (sí cuentan).</p>' : '<p class="small">Hasta <b>' + (x.ids || []).length * p + ' puntos extra</b> por alumno, sin pasar de ' + ex.total + '.</p>') +
       listas.map(l => lista(l[0], l[1])).join('') +
       '<div class="row gap wrap">' + btn('🎲 Otros al azar', 'ex-x-ini', d + ' data-n="' + ((x.ids || []).length || 3) + '"', 'small') + (listas.length === 1 ? btn('La B con otros ejercicios', 'ex-x-b', d, 'small ghost') : btn('La B con los mismos', 'ex-x-b', d + ' data-quitar="1"', 'small ghost')) + '</div>' +
       '<p class="muted small">Salen al final del examen con el espacio y los rieles para dibujar; la solución dibujada va en la clave. Se califican en «Capturar resultados» por alumno, según su versión.</p>');
@@ -352,11 +353,13 @@
   X.extraVer = (ex, v) => { const x = ex.extra || {}, a = (x.ids || []).filter(okEj), b = (x.idsB || []).filter(okEj); return v === 'B' ? (b.length ? b : shuffle(a, rng(hash(ex.seed + '|xB')))) : a; };
   function extraPrint(ex, v, nPrev) {
     const ids = X.extraVer(ex, v); if (!ids.length) return ''; const ES = E.escEj, x = ex.extra || {}, p = Number(x.pts) || 5;
-    return '<div class="ex-sec" style="margin-top:4mm"><b>⭐ Ejercicios de puntos extra · diagrama escalera</b> <span class="tiny">(opcionales, +' + p + ' pts cada uno)</span></div>' +
-      '<div style="border:1.5px dashed #000;border-radius:2mm;padding:2mm 3mm;margin:1.5mm 0 2.5mm;font-size:9.5pt"><b>¡Ojo!</b> ' + esc(x.frase || ES.FRASE) + '</div>' +
+    // v1.53.0: en el de regularización la escalera sí cuenta (es parte del examen)
+    const cuenta = !!x.cuenta, lab = cuenta ? 'Ejercicio' : 'Extra';
+    return '<div class="ex-sec" style="margin-top:4mm"><b>' + (cuenta ? 'Diagrama escalera' : '⭐ Ejercicios de puntos extra · diagrama escalera') + '</b> <span class="tiny">(' + (cuenta ? p + ' pts cada uno, sí cuentan' : 'opcionales, +' + p + ' pts cada uno') + ')</span></div>' +
+      (cuenta ? '' : '<div style="border:1.5px dashed #000;border-radius:2mm;padding:2mm 3mm;margin:1.5mm 0 2.5mm;font-size:9.5pt"><b>¡Ojo!</b> ' + esc(x.frase || ES.FRASE) + '</div>') +
       '<p class="tiny">Dibuja el diagrama escalera entre los rieles: contactos (NA o NC) a la izquierda y la carga (bobina, foco, motor, temporizador TON o contador) a la derecha. Escribe el nombre arriba de cada símbolo. Contadores: CTU cuenta hacia arriba, CTD hacia abajo y RES los reinicia.</p>' +
       ids.map((id, i) => { const e = ES.get(id), al = Math.max(120, Math.round(ES.alto(e.sol) * 1.25) + 20);
-        return '<div class="ex-it" style="break-inside:avoid;page-break-inside:avoid;margin-bottom:3mm"><p><b>Extra ' + (i + 1) + '. ' + esc(e.t) + '.</b> ' + esc(e.q) + ' <span class="ex-p">(+' + p + ' pts)</span></p>' +
+        return '<div class="ex-it" style="break-inside:avoid;page-break-inside:avoid;margin-bottom:3mm"><p><b>' + lab + ' ' + (i + 1) + '. ' + esc(e.t) + '.</b> ' + esc(e.q) + ' <span class="ex-p">(' + (cuenta ? '' : '+') + p + ' pts)</span></p>' +
           '<div style="display:flex;gap:3mm;align-items:flex-start"><div style="flex:0 0 52mm;font-size:8.5pt">' + ES.ioHTML(e) + '</div><div style="flex:1;border:1px solid #888;border-radius:1.5mm;padding:1mm">' + ES.blanco(al) + '</div></div></div>'; }).join('') +
       '<style>.esc-io{border-collapse:collapse;width:100%}.esc-io th,.esc-io td{border:1px solid #000;padding:.6mm 1.2mm;text-align:left}.esc-io th{background:#eee}</style>';
   }

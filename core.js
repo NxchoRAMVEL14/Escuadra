@@ -498,7 +498,8 @@ create policy "escuadra: borrar lo mío" on public.escuadra_docs for delete usin
     min10() { return Math.round((Number(D.cfg().minAprob) || 70) / 10); },
     abajo() { return D.cfg().redondeo !== 'normal'; },
     // v1.29.0: calificación de 5 a 10, sin decimales, nunca 0. v1.31.0: hacia abajo por omisión (6.9 → 6); en Ajustes puede ser normal (7.5 → 8)
-    oficial(v) { if (v == null || v === '' || isNaN(Number(v))) return null; const x = Number(v) / 10; return Math.max(5, Math.min(10, C.abajo() ? Math.floor(x + 1e-9) : u.round(x, 0))); },
+    // v1.53.0: como el sistema de control escolar, de 5.5 a 5.9 nunca sube a 6 (aunque el redondeo sea normal)
+    oficial(v) { if (v == null || v === '' || isNaN(Number(v))) return null; const x = Number(v) / 10; return Math.max(5, Math.min(10, C.abajo() || x < 6 ? Math.floor(x + 1e-9) : u.round(x, 0))); },
     of100(v) { const o = C.oficial(v); return o == null ? null : o * 10; },
     c10(v) { const o = C.oficial(v); return o == null ? '—' : String(o); },
     escala(v) { return C.oficial(v); },
@@ -518,7 +519,7 @@ create policy "escuadra: borrar lo mío" on public.escuadra_docs for delete usin
         const o = C.oficial(k.final); if (o != null) { suma += o; n++; }
         row.push(o == null ? '' : o, as, fa);
       });
-      row.push(n ? Math.max(5, C.abajo() ? Math.floor(suma / n + 1e-9) : u.round(suma / n, 0)) : '');
+      row.push(n ? Math.max(5, C.abajo() || suma / n < 6 ? Math.floor(suma / n + 1e-9) : u.round(suma / n, 0)) : '');
       return row;
     },
     riesgos(g, p) {

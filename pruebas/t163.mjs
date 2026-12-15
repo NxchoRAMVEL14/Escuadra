@@ -29,7 +29,7 @@ const r = await p.evaluate(() => {
   out.fila = C.actaFila(g, al[0].id).slice(3, 6);
   return out;
 });
-ok('redondeo oficial: 7.5 → 8, 7.49 → 7, mínimo 5 (38 y 0 → 5), 100 → 10, 5.5 → 6', JSON.stringify(r.of) === '[8,7,5,5,10,6]', JSON.stringify(r.of));
+ok('redondeo oficial: 7.5 → 8, 7.49 → 7, mínimo 5 (38 y 0 → 5), 100 → 10, 5.5 → 5 (como control escolar)', JSON.stringify(r.of) === '[8,7,5,5,10,5]', JSON.stringify(r.of));
 ok('la calificación del parcial ya es la oficial (se guarda 80 = 8)', r.cal.every(x => x[1] % 10 === 0 && x[1] >= 50), JSON.stringify(r.cal));
 ok('un alumno con 32 de 100 queda en 5, nunca abajo', r.cal[2][1] === 50, JSON.stringify(r.cal[2]));
 ok('en el acta: calificación 5 a 10 sin decimales', Number.isInteger(r.fila[0]) && r.fila[0] >= 5 && r.fila[0] <= 10, JSON.stringify(r.fila));
