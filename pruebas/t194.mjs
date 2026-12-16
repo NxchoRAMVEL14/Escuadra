@@ -80,5 +80,11 @@ await ev(() => { location.hash = '#/regul'; }); await esp(400);
 await ev(() => document.querySelector('[data-act=rg-imp][data-q=guia]').click()); await esp(400);
 const guia = await ev(() => document.getElementById('print-root').innerText);
 ok('la guía por alumno trae títulos (no claves)', /Repasa primero/.test(guia) && !claves.some(c => guia.includes(c)), '');
+// v1.56.0: el dado solo elige entre los que van a regularización
+await ev(() => { location.hash = '#/regul'; }); await esp(400);
+await ev(() => document.querySelector('[data-act=rg-proj][data-q=d1]').click()); await esp(400);
+const vistos = new Set(); for (let k = 0; k < 25; k++) { const nom = await ev(() => { document.querySelector('[data-act=proj-azar]').click(); return document.querySelector('#pj-azar b').textContent; }); vistos.add(nom); }
+await cierra();
+ok('el dado del curso solo elige a los de regularización', [...vistos].every(n => n === 'Beto Soto Mena' || n === 'Carla Díaz Ortiz') && vistos.size === 2, [...vistos].join(', '));
 ok('sin errores de página', errs.length === 0, errs.join(' | '));
 await b.close();

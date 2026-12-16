@@ -894,7 +894,8 @@
   };
   A['proj-azar'] = () => {
     const g = D.grupoActual(); const box = document.getElementById('pj-azar'); if (!g || !box) return;
-    const list = presentes(g, u.today()); if (!list.length) { u.toast('Importa tu lista para usar el azar', 'err'); return; }
+    // v1.56.0: en el curso de regularización, el dado solo elige entre los que van a regularización
+    const reg = P.t && /^regul-/.test(P.t.id) && E.regul, list = reg ? E.regul.lista(g) : presentes(g, u.today()); if (!list.length) { u.toast(reg ? 'Nadie va a regularización' : 'Importa tu lista para usar el azar', 'err'); return; }
     const a = list[Math.floor(Math.random() * list.length)];
     box.hidden = false; box.innerHTML = '<div class="pj-azar-in"><span>Contesta</span><b>' + esc(a.nombre) + '</b><button type="button" class="pj-btn" data-act="proj-azar-ok" data-aid="' + a.id + '">+1 participación</button><button type="button" class="pj-btn" data-act="proj-azar-x">Cerrar</button></div>';
   };

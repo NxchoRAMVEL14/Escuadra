@@ -147,12 +147,12 @@
   };
   function proyHTML(g, d) {
     const D2 = RG.dias(g), modo = E.ui.rgModo || 'intensivo', nT = id => { const t = tema(id); return t ? esc(t.titulo) : esc(id); };
-    return card('<h3>📽 Proyectar el curso</h3><p class="small">Como en clase: pantalla completa, flechas o toque para avanzar, 🎲 alumno al azar y 🌓 claro u oscuro. Las preguntas y los diagramas muestran la respuesta al tocar.</p>' +
+    return card('<h3>📽 Proyectar el curso</h3><p class="small">Como en clase: pantalla completa, flechas o toque para avanzar, 🎲 alumno al azar (solo entre los que van a regularización) y 🌓 claro u oscuro. Las preguntas y los diagramas muestran la respuesta al tocar.</p>' +
       '<div class="cl-seg">' + [['intensivo', '⚡ Intensivo'], ['completo', 'Completo']].map(m => btn(m[1], 'rg-modo', 'data-m="' + m[0] + '"', 'small' + (modo === m[0] ? ' on ok' : ''))).join('') + '</div>' +
       '<p class="muted small">' + (modo === 'intensivo' ? 'Intensivo: de cada tema lo esencial, conceptos clave, el ejemplo, 2 preguntas y 2 ejercicios; 3 diagramas escalera por día.' : 'Completo: cada tema como en tus clases (con figuras y videos), 4 ejercicios por tema y 4 diagramas escalera por día.') + '</p>' +
       '<div class="row gap wrap">' + btn('📽 Día 1 · ' + u.fCorta(d.f.c1) + ' (' + D2[0].length + ' temas)', 'rg-proj', 'data-q="d1"', 'primary') + btn('📽 Día 2 · ' + u.fCorta(d.f.c2) + ' (' + D2[1].length + ' temas)', 'rg-proj', 'data-q="d2"', 'primary') + '</div>' +
       '<div class="row gap wrap mt">' + btn('🪜 Solo diagrama escalera', 'rg-proj', 'data-q="esc"', 'small') + btn('📝 Simulacro del examen', 'rg-proj', 'data-q="sim"', 'small') + '</div>' +
-      '<details class="sub"><summary>Un tema a la vez</summary>' + D2.map((ts, i) => '<p class="small mt"><b>Día ' + (i + 1) + '</b></p><ul class="plain">' + ts.map(x => '<li class="row gap wrap"><span style="flex:1">' + nT(x.t) + (x.p != null ? ' <small class="muted">(' + Math.round(x.p * 100) + ' %)</small>' : '') + '</span>' + btn('📽', 'rg-proj', 'data-q="t" data-id="' + x.t + '" aria-label="Proyectar el tema"', 'small') + (E.ejer && E.ejer.hay(x.t) ? btn('📝', 'ej-proj', 'data-id="' + x.t + '" aria-label="Ejercicios del tema"', 'small ghost') : '') + '</li>').join('') + '</ul>').join('') + '</details>');
+      '<details class="sub"><summary>Un tema a la vez</summary>' + D2.map((ts, i) => '<p class="small mt"><b>Día ' + (i + 1) + '</b></p><ul class="plain">' + ts.map(x => '<li class="row gap wrap"><span style="flex:1">' + nT(x.t) + (x.p != null ? ' <small class="muted">(' + Math.round(x.p * 100) + ' %)</small>' : '') + '</span>' + btn('📽', 'rg-proj', 'data-q="t" data-id="' + x.t + '" aria-label="Proyectar el tema"', 'small') + (E.ejer && E.ejer.hay(x.t) ? btn('📝', 'rg-proj', 'data-q="ej" data-id="' + x.t + '" aria-label="Ejercicios del tema"', 'small ghost') : '') + '</li>').join('') + '</ul>').join('') + '</details>');
   }
   A['rg-modo'] = el => { E.ui.rgModo = el.dataset.m; if (E.render) E.render(); };
   A['rg-proj'] = el => {
@@ -160,6 +160,7 @@
     if (q === 'd1' || q === 'd2') { const n = q === 'd1' ? 1 : 2; t = { id: 'regul-' + q, titulo: 'Curso de regularización · Día ' + n }; s = RG.slidesDia(g, n, modo); }
     else if (q === 'esc') { t = { id: 'regul-esc', titulo: 'Diagrama escalera' }; s = [{ k: 'cover', h: 'Diagrama escalera', sub: 'Curso de regularización', p: 'Del más sencillo a temporizadores y contadores.' }].concat(RG.slidesEsc(ESC_DIA[0].concat(ESC_DIA[1]), 8)); }
     else if (q === 'sim') { t = { id: 'regul-sim', titulo: 'Simulacro del examen' }; s = RG.slidesSim(g); }
+    else if (q === 'ej') { const tm = tema(el.dataset.id); t = { id: 'regul-ej-' + el.dataset.id, titulo: 'Ejercicios: ' + (tm ? tm.titulo : el.dataset.id) }; s = E.ejer ? E.ejer.slides(el.dataset.id) : []; }
     else { const tm = tema(el.dataset.id); t = { id: 'regul-' + el.dataset.id, titulo: tm ? tm.titulo : el.dataset.id }; s = RG.slidesTema(el.dataset.id, modo); }
     if (!s || !s.length) { u.toast('No hay contenido para proyectar todavía', 'err'); return; }
     E.proj.abrir(t, s);
