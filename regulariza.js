@@ -32,6 +32,7 @@
   };
   const RES = x => x.cal != null ? (x.ok ? ['Acreditó', 'ok'] : ['No acreditó', 'bad']) : x.np ? ['No presentó', 'bad'] : ['Pendiente', 'warn'];
   const fl = (s, d) => s ? u.fLarga(s) : d;
+  const tema = id => (E.TEMAS || []).find(x => x.id === id), tTit = id => { const t = tema(id); return t ? t.titulo : id; };
 
   /* ---------- temas del semestre (lo visto en los 3 parciales), del más débil al más fuerte ---------- */
   RG.temas = g => {
@@ -77,6 +78,7 @@
       L.map(a => { const as = d.asis[a.id] || {}; return '<tr><td>' + a.num + '</td><td style="text-align:left">' + esc(u.corto(a.nombre)) + '</td>' + ['c1', 'c2'].map(k => '<td><input type="checkbox" aria-label="Asistió" data-ch="rg-as" data-aid="' + a.id + '" data-k="' + k + '"' + (as[k] ? ' checked' : '') + '></td>').join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
       '<div class="row gap wrap mt">' + btn('🖨 Plan del curso', 'rg-imp', 'data-q="plan"', 'primary small') + btn('🖨 Guía de repaso por alumno', 'rg-imp', 'data-q="guia"', 'small') + btn('🖨 Lista de asistencia', 'rg-imp', 'data-q="lista"', 'small') + '</div>' +
       '<p class="muted small">El plan reparte en los dos días los temas del semestre, empezando por los que más le costaron al grupo, y termina con práctica de diagrama escalera y un simulacro. La guía trae los temas débiles de cada alumno y dos ejercicios de escalera para practicar.</p>');
+    h += proyHTML(g, d);
     // 3) examen
     if (!ex) h += card('<h3>3 · Examen · ' + fl(d.f.ex, '') + '</h3><p class="small">Se arma con los temas de los ' + ps.length + ' parciales (más preguntas de lo que más les costó) y ejercicios de diagrama escalera que <b>sí cuentan</b>. Tiene versión A y B y su clave.</p>' +
       '<div class="fgrid"><label class="fld"><span>Preguntas</span><input id="rg-n" type="number" min="8" max="40" value="20"></label><label class="fld"><span>Ejercicios de escalera</span><select id="rg-xn">' + [0, 1, 2, 3, 4].map(n => '<option value="' + n + '"' + (n === 2 ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>' +
@@ -94,6 +96,73 @@
       '<div class="row gap wrap mt">' + btn('🖨 Acta de regularización (PDF)', 'rg-imp', 'data-q="acta"', 'primary') + btn('⬇️ Excel', 'rg-xlsx', '', '') + '</div>' +
       (R.some(x => x.cal == null && !x.np) ? '<p class="muted small">⚠️ ' + R.filter(x => x.cal == null && !x.np).length + ' sin calificación: captúralos antes de entregar.</p>' : ''));
     return { t: 'Regularización', h: h };
+  };
+
+  /* ---------- v1.55.0: proyectar el curso como en clase ----------
+     Un recorrido por día con el proyector de las clases: portada, agenda, cada tema (intensivo: lo esencial, conceptos,
+     ejemplo y 2 preguntas; completo: todo el tema), ejercicios del banco, diagrama escalera (enunciado y luego su
+     solución) y, el día 2, un simulacro del examen. También cada tema por separado. */
+  const ESC_DIA = [['e3', 'e4', 'e5', 'e8'], ['e7', 'c1', 'c6', 'e13']];
+  const blanco = h => '<div style="background:#fff;border-radius:12px;padding:1.2vh 1.5vw;width:min(92vw,140vh);margin:0 auto;box-sizing:border-box">' + h + '</div>';
+  RG.slidesEsc = (ids, n) => {
+    const ES = E.escEj, out = []; if (!ES) return out;
+    ids.map(id => ES.get(id)).filter(Boolean).slice(0, n).forEach((e, i) => {
+      const io = '<table class="pj-io" style="border-collapse:collapse;margin:.6em 0;font-size:clamp(.9rem,1.9vw,1.6rem)">' + e.io.map(x => '<tr><td style="padding:.2em .8em .2em 0;border-bottom:2px solid currentColor;white-space:nowrap"><b>' + esc(x[0]) + '</b></td><td style="padding:.2em .8em;border-bottom:2px solid currentColor">' + esc(x[1]) + '</td></tr>').join('') + '</table>';
+      out.push({ k: 'html', h: 'Diagrama escalera ' + (i + 1) + ' · ' + e.t, html: '<p class="pj-q sm">' + esc(e.q) + '</p>' + io + '<p class="pj-foot">Dibújalo en tu libreta y luego vemos la solución.</p>' });
+      out.push({ k: 'html', h: 'Solución · ' + e.t, html: blanco(ES.svg(e.sol)) });
+    });
+    return out;
+  };
+  const qBanco = (b, rnd) => { const x = E.ejer.pregunta(b, rnd); return { k: 'q', q: x.q, opts: x.opts, ok: x.ok, a: x.a }; };
+  RG.slidesTema = (tid, modo) => {
+    const t = tema(tid); if (!t || !E.proj) return [];
+    let s = E.proj.slides(t);
+    if (modo !== 'completo') { let nq = 0; s = s.filter(x => x.k === 'cover' || x.k === 'list' || x.k === 'terms' || (x.k === 'q' && nq++ < 2)); }
+    const ej = E.ejer ? E.ejer.items(tid).slice().sort((a, b) => a.niv - b.niv).slice(0, modo === 'completo' ? 4 : 2) : [], rnd = Math.random;
+    ej.forEach((b, i) => { const q = qBanco(b, rnd); q.h = 'Ejercicio ' + (i + 1) + ' de ' + ej.length + ' · ' + t.titulo; s.push(q); });
+    return s;
+  };
+  RG.slidesDia = (g, n, modo) => {
+    const d = RG.doc(g), ts = RG.dias(g)[n - 1] || [], f = n === 1 ? d.f.c1 : d.f.c2;
+    const s = [{ k: 'cover', h: 'Curso de regularización · Día ' + n, sub: u.fLarga(f) + (d.horario ? ' · ' + d.horario : ''), p: n === 1 ? 'Repasamos lo que más costó del semestre. Pon atención, pregunta todo y resuelve cada ejercicio en tu libreta.' : 'Hoy terminamos los temas, practicamos temporizadores y contadores y hacemos un simulacro del examen.' },
+    ];
+    const ag = ts.map(x => tTit(x.t)).concat([n === 1 ? 'Diagrama escalera: NA, NC, paro y autorretención' : 'Diagrama escalera: temporizador y contadores']).concat(n === 2 ? ['Simulacro del examen'] : []), np = Math.ceil(ag.length / 6);
+    for (let k = 0; k < np; k++) s.push({ k: 'list', h: 'Hoy vemos' + (np > 1 ? ' (' + (k + 1) + ' de ' + np + ')' : ''), items: ag.slice(k * 6, k * 6 + 6) });
+    ts.forEach(x => { s.push.apply(s, RG.slidesTema(x.t, modo)); });
+    s.push({ k: 'cover', h: 'Diagrama escalera', sub: n === 1 ? 'Contactos NA y NC, lógica Y / O, paro y autorretención' : 'Temporizador TON y contadores CTU y CTD', p: 'En el examen vienen ejercicios así y sí cuentan.' });
+    s.push.apply(s, RG.slidesEsc(ESC_DIA[n - 1], modo === 'completo' ? 4 : 3));
+    if (n === 2) s.push.apply(s, RG.slidesSim(g));
+    s.push({ k: 'vida', h: n === 1 ? 'Mañana seguimos' : 'El examen', p: n === 1 ? 'Repasa en casa los temas de hoy y tu guía. Mañana: el resto de los temas, temporizadores, contadores y simulacro.' : u.fLarga(d.f.ex) + (d.horario ? ', ' + d.horario : '') + '. Acreditas con ' + C.min10() + ' o más. Trae lápiz, borrador y calculadora. ¡Tú puedes!' });
+    return s;
+  };
+  // simulacro: una pregunta del banco de cada tema del semestre (hasta 10), de lo que más les costó
+  RG.slidesSim = g => {
+    if (!E.ejer) return []; const T = RG.temas(g), qs = [];
+    T.forEach(x => { if (qs.length >= 10) return; const b = E.ejer.items(x.t).filter(y => y.tipo !== 'ab').sort((a, c) => a.niv - c.niv)[0]; if (b) qs.push([b, x.t]); });
+    if (!qs.length) return [];
+    const s = [{ k: 'cover', h: 'Simulacro del examen', sub: qs.length + ' preguntas · una de cada tema', p: 'Contesta en tu libreta sin ver la respuesta. Al final cuenta tus aciertos.' }];
+    qs.forEach((y, i) => { const q = qBanco(y[0]); q.h = 'Simulacro ' + (i + 1) + ' de ' + qs.length + ' · ' + tTit(y[1]); s.push(q); });
+    s.push({ k: 'vida', h: '¿Cuántas acertaste?', p: 'Si sacaste ' + Math.ceil(qs.length * 0.7) + ' o más, vas bien. Las que fallaste son las que repasas hoy en casa.' });
+    return s;
+  };
+  function proyHTML(g, d) {
+    const D2 = RG.dias(g), modo = E.ui.rgModo || 'intensivo', nT = id => { const t = tema(id); return t ? esc(t.titulo) : esc(id); };
+    return card('<h3>📽 Proyectar el curso</h3><p class="small">Como en clase: pantalla completa, flechas o toque para avanzar, 🎲 alumno al azar y 🌓 claro u oscuro. Las preguntas y los diagramas muestran la respuesta al tocar.</p>' +
+      '<div class="cl-seg">' + [['intensivo', '⚡ Intensivo'], ['completo', 'Completo']].map(m => btn(m[1], 'rg-modo', 'data-m="' + m[0] + '"', 'small' + (modo === m[0] ? ' on ok' : ''))).join('') + '</div>' +
+      '<p class="muted small">' + (modo === 'intensivo' ? 'Intensivo: de cada tema lo esencial, conceptos clave, el ejemplo, 2 preguntas y 2 ejercicios; 3 diagramas escalera por día.' : 'Completo: cada tema como en tus clases (con figuras y videos), 4 ejercicios por tema y 4 diagramas escalera por día.') + '</p>' +
+      '<div class="row gap wrap">' + btn('📽 Día 1 · ' + u.fCorta(d.f.c1) + ' (' + D2[0].length + ' temas)', 'rg-proj', 'data-q="d1"', 'primary') + btn('📽 Día 2 · ' + u.fCorta(d.f.c2) + ' (' + D2[1].length + ' temas)', 'rg-proj', 'data-q="d2"', 'primary') + '</div>' +
+      '<div class="row gap wrap mt">' + btn('🪜 Solo diagrama escalera', 'rg-proj', 'data-q="esc"', 'small') + btn('📝 Simulacro del examen', 'rg-proj', 'data-q="sim"', 'small') + '</div>' +
+      '<details class="sub"><summary>Un tema a la vez</summary>' + D2.map((ts, i) => '<p class="small mt"><b>Día ' + (i + 1) + '</b></p><ul class="plain">' + ts.map(x => '<li class="row gap wrap"><span style="flex:1">' + nT(x.t) + (x.p != null ? ' <small class="muted">(' + Math.round(x.p * 100) + ' %)</small>' : '') + '</span>' + btn('📽', 'rg-proj', 'data-q="t" data-id="' + x.t + '" aria-label="Proyectar el tema"', 'small') + (E.ejer && E.ejer.hay(x.t) ? btn('📝', 'ej-proj', 'data-id="' + x.t + '" aria-label="Ejercicios del tema"', 'small ghost') : '') + '</li>').join('') + '</ul>').join('') + '</details>');
+  }
+  A['rg-modo'] = el => { E.ui.rgModo = el.dataset.m; if (E.render) E.render(); };
+  A['rg-proj'] = el => {
+    const g = D.grupoActual(), q = el.dataset.q, modo = E.ui.rgModo || 'intensivo'; if (!E.proj) return; let t, s;
+    if (q === 'd1' || q === 'd2') { const n = q === 'd1' ? 1 : 2; t = { id: 'regul-' + q, titulo: 'Curso de regularización · Día ' + n }; s = RG.slidesDia(g, n, modo); }
+    else if (q === 'esc') { t = { id: 'regul-esc', titulo: 'Diagrama escalera' }; s = [{ k: 'cover', h: 'Diagrama escalera', sub: 'Curso de regularización', p: 'Del más sencillo a temporizadores y contadores.' }].concat(RG.slidesEsc(ESC_DIA[0].concat(ESC_DIA[1]), 8)); }
+    else if (q === 'sim') { t = { id: 'regul-sim', titulo: 'Simulacro del examen' }; s = RG.slidesSim(g); }
+    else { const tm = tema(el.dataset.id); t = { id: 'regul-' + el.dataset.id, titulo: tm ? tm.titulo : el.dataset.id }; s = RG.slidesTema(el.dataset.id, modo); }
+    if (!s || !s.length) { u.toast('No hay contenido para proyectar todavía', 'err'); return; }
+    E.proj.abrir(t, s);
   };
 
   /* ---------- cambios ---------- */
@@ -114,9 +183,10 @@
   /* ---------- impresiones ---------- */
   const enc = (g, tit) => { const c = D.cfg(); return '<h2>' + esc(tit) + '</h2><p class="fs-sub">' + esc((c.plantel || 'CETAC 19') + ' · Grupo ' + g.nombre + (g.modulo ? ' · ' + g.modulo : '') + (c.ciclo ? ' · Ciclo ' + c.ciclo : '')) + '</p>'; };
   const cuando = d => 'Curso: ' + u.fLarga(d.f.c1) + ' y ' + u.fLarga(d.f.c2) + ' · Examen: ' + u.fLarga(d.f.ex) + (d.horario ? ' · Horario: ' + d.horario : ' · Horario por confirmar');
+  RG.dias = g => { const T = RG.temas(g), m = Math.ceil(T.length / 2); return [T.slice(0, m), T.slice(m)]; };
   RG.plan = g => {
     const d = RG.doc(g), T = RG.temas(g), L = RG.lista(g), mitad = Math.ceil(T.length / 2), pc = x => x.p == null ? '' : ' <span class="tiny">(el grupo: ' + Math.round(x.p * 100) + ' %)</span>';
-    const dia = (f, ts, extra) => '<h3 style="margin:4mm 0 1mm">' + esc(u.fLarga(f)) + '</h3><ol>' + ts.map(x => '<li>' + esc(x.t) + pc(x) + '</li>').join('') + extra.map(x => '<li><b>' + esc(x) + '</b></li>').join('') + '</ol>';
+    const dia = (f, ts, extra) => '<h3 style="margin:4mm 0 1mm">' + esc(u.fLarga(f)) + '</h3><ol>' + ts.map(x => '<li>' + esc(tTit(x.t)) + pc(x) + '</li>').join('') + extra.map(x => '<li><b>' + esc(x) + '</b></li>').join('') + '</ol>';
     return '<div class="pr fs-pr">' + enc(g, 'Plan del curso de regularización') + '<p class="fs-sub">' + esc(cuando(d)) + '</p>' +
       '<p>Temas de los ' + D.parciales().length + ' parciales, primero los que más le costaron al grupo. Cada tema: explicación corta, un ejemplo resuelto y 2 o 3 ejercicios que ellos resuelven.</p>' +
       dia(d.f.c1, T.slice(0, mitad), ['Diagrama escalera: contactos NA y NC, lógica Y / O, paro de emergencia y arranque-paro con autorretención (resolver 3 ejercicios en el pizarrón)']) +
@@ -131,7 +201,7 @@
       return '<div class="pr fs-pr" style="' + (i ? 'page-break-before:always;break-before:page' : '') + '">' + enc(g, 'Guía de repaso · regularización') +
         '<p><b>' + a.num + '. ' + esc(a.nombre) + '</b></p><p class="fs-sub">' + esc(cuando(d)) + '</p>' +
         '<p>Tus parciales: ' + f.of.map(v => v == null ? '—' : v).join(', ') + ' · final ' + (f.final == null ? '—' : f.final) + '. <b>Para acreditar necesitas sacar ' + m + ' o más en el examen</b> (su calificación reemplaza tu final).</p>' +
-        '<h3 style="margin:3mm 0 1mm">Repasa primero</h3><ol>' + ts.map(t => '<li>' + esc(t) + '</li>').join('') + '</ol>' +
+        '<h3 style="margin:3mm 0 1mm">Repasa primero</h3><ol>' + ts.map(t => '<li>' + esc(tTit(t)) + '</li>').join('') + '</ol>' +
         '<h3 style="margin:3mm 0 1mm">Practica diagrama escalera</h3><p class="tiny">Dibuja entre los rieles: contactos (NA o NC) a la izquierda y la carga a la derecha. En el examen vienen ejercicios parecidos y sí cuentan.</p>' +
         ej.map((id, k) => { const e = ES.get(id); return '<div style="break-inside:avoid;margin:2mm 0"><p><b>' + (k + 1) + '. ' + esc(e.t) + '.</b> ' + esc(e.q) + '</p><div style="display:flex;gap:3mm"><div style="flex:0 0 52mm;font-size:8.5pt">' + ES.ioHTML(e) + '</div><div style="flex:1;border:1px solid #888;border-radius:1.5mm;padding:1mm">' + ES.blanco(Math.max(110, Math.round(ES.alto(e.sol) * 1.2) + 20)) + '</div></div></div>'; }).join('') +
         '<style>.esc-io{border-collapse:collapse;width:100%}.esc-io th,.esc-io td{border:1px solid #000;padding:.6mm 1.2mm;text-align:left}.esc-io th{background:#eee}</style></div>';
