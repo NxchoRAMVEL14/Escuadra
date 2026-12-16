@@ -1,0 +1,63 @@
+// v1.54.0: punto menos por suspensión (1 de 10 en el parcial, además de las faltas)
+import { chromium } from 'playwright';
+import { mkdirSync } from 'node:fs';
+const OUT = (process.env.OUT_DIR || '/tmp/escuadra-pruebas') + '/t193';
+mkdirSync(OUT, { recursive: true });
+const PORT = process.env.PORT || 8765;
+const b = await chromium.launch();
+const ctx = await b.newContext({ viewport: { width: 420, height: 880 }, locale: 'es-MX', timezoneId: 'America/Mexico_City' });
+await ctx.route('**/*', r => { const u = r.request().url(); if (u.includes('config.js')) return r.fulfill({ body: 'window.ESCUADRA_CONFIG={supabaseUrl:"",supabaseAnonKey:""};', contentType: 'application/javascript' }); if (u.startsWith('http://localhost')) return r.continue(); return r.abort(); });
+const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+await p.clock.install({ time: new Date('2026-12-15T19:00:00-06:00') });
+const ok = (nombre, cond, extra) => console.log((cond ? 'OK   ' : 'FALLA') + ' ' + nombre + (extra !== undefined ? ' → ' + extra : ''));
+const esp = ms => p.waitForTimeout(ms), ev = (fn, x) => p.evaluate(fn, x), txt = () => ev(() => document.getElementById('view').innerText);
+await p.goto('http://localhost:' + PORT + '/#/inicio'); await esp(1500);
+await ev(() => { location.hash = '#/alumnos'; }); await esp(400);
+await ev(n => { document.getElementById('imp-paste').value = n.join('\n'); document.querySelector('[data-act=import-paste]').click(); }, ['Ana Pérez Lara', 'Beto Soto Mena', 'Carla Díaz Ortiz', 'Dani Luna Vera']); await esp(300);
+await ev(() => { const b = document.querySelector('[data-act=import-confirm]'); if (b) b.click(); window.print = () => { }; window.E.store.update('config', c => { c.vistaImpresion = false; c.vaciasCero = false; }, {}); }); await esp(400);
+const info = await ev(() => { const E = window.E, S = E.store, g = E.data.grupoActual(), al = E.data.alumnos(g), ps = E.data.parciales(), C = E.calc;
+  const tabla = [[95, 95, 95], [85, 85, 85], [70, 70, 72], [85, 85, 80]];
+  const man = {}; al.forEach((a, j) => { man[a.id] = { cal: tabla[j][0] / 10 }; }); S.update('manual:' + g.id, m => { m[ps[0].id] = { activo: true, alumnos: man }; }, {});
+  ps.forEach((pp, i) => { if (i === 0) return; const notas = {}; al.forEach((a, j) => { notas[a.id] = tabla[j][i]; }); S.put('act:' + g.id + ':ex' + i, { id: 'ex' + i, parcial: pp.id, categoria: 'examen', nombre: 'Examen ' + (i + 1), peso: 1, max: 100, fecha: pp.inicio, cuenta: true, notas: notas, instrumento: 'Exa' }, { silent: true }); });
+  S.update('config', c => { c.pond = { examen: 100, trabajo: 0, libreta: 0, participacion: 0, asistencia: 0, proyecto: 0 }; c.pondP = {}; }, {});
+  const p3 = ps[2];
+  // Beto y Carla suspendidos dentro del 3.er parcial; Dani en el 1.º
+  S.put('susp:' + g.id, [{ id: 'su1', aid: al[1].id, desde: E.u.addDays(p3.inicio, 10), regresa: E.u.addDays(p3.inicio, 12), motivo: 'reportes' }, { id: 'su2', aid: al[2].id, desde: E.u.addDays(p3.inicio, 20), regresa: E.u.addDays(p3.inicio, 23) }, { id: 'su3', aid: al[3].id, desde: E.u.addDays(ps[0].inicio, 5), regresa: E.u.addDays(ps[0].inicio, 6) }]);
+  return { gid: g.id, al: al.map(a => a.id), ps: ps.map(x => x.id), p3: p3.id, c3: al.map(a => C.cal(g, p3.id, a.id).final), suma: al.map(a => C.finalSem(g, a.id).suma) };
+});
+const [ANA, BETO, CARLA, DANI] = info.al;
+const window_of = x => Math.max(5, Math.floor(x / 10 + 1e-9));
+ok('datos de prueba', info.c3.every(x => x > 60), JSON.stringify(info.c3));
+ok('está en el menú Más', await ev(() => { location.hash = '#/mas'; return new Promise(r => setTimeout(() => r(/Punto menos por suspensión/.test(document.getElementById('view').innerText)), 500)); }));
+await ev(pid => { location.hash = '#/menos/' + pid; }, info.p3); await esp(600);
+let v = await txt();
+ok('sugiere a los 2 suspendidos del 3.er parcial (no a Dani, que fue en el 1.º)', /Bajar 1 punto a los 2 suspendidos de este parcial/.test(v) && /Suspendidos en el parcial/.test(v), '');
+await ev(() => document.querySelector('[data-act=su-menos-sug]').click()); await esp(500);
+const r1 = await ev(([pid, al]) => { const E = window.E, C = E.calc, g = E.data.grupoActual(); return { c: al.map(a => C.cal(g, pid, a).final), of: al.map(a => C.oficial(C.cal(g, pid, a).final)), suma: al.map(a => C.finalSem(g, a).suma), m: E.susp.menos(g, pid, al[1]) }; }, [info.p3, info.al]);
+ok('1 punto menos (10 de 100) en el 3.er parcial a Beto y Carla; Ana y Dani igual', r1.c[1] === info.c3[1] - 10 && r1.c[2] === info.c3[2] - 10 && r1.c[0] === info.c3[0] && r1.c[3] === info.c3[3] && r1.m === 1, JSON.stringify(r1.c));
+ok('baja la suma del semestre de Beto y Carla en 1', r1.suma[1] === info.suma[1] - 1 && r1.suma[2] === info.suma[2] - 1 && r1.suma[0] === info.suma[0], JSON.stringify(r1.suma) + ' vs ' + JSON.stringify(info.suma));
+v = await txt();
+ok('la pantalla muestra antes → después', / → /.test(v) && /−1/.test(v), '');
+const acta = await ev(([B]) => { const E = window.E, g = E.data.grupoActual(); return E.calc.actaFila(g, B); }, [BETO]);
+const esp3 = await ev(([pid, B]) => window.E.calc.oficial(window.E.calc.cal(window.E.data.grupoActual(), pid, B).final), [info.p3, BETO]);
+ok('el acta lleva la calificación con el punto menos', acta.includes(esp3) && esp3 === window_of(info.c3[1] - 10), JSON.stringify(acta) + ' · ' + esp3);
+// ficha: cambiar a 2 puntos
+await ev(id => { location.hash = '#/alumno/' + id; }, BETO); await esp(600);
+v = await txt();
+ok('en la ficha: punto menos por parcial', /Punto menos por suspensión/.test(v), '');
+await ev(pid => { const s = document.querySelector('[data-ch=su-menos][data-pid="' + pid + '"]'); s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); }, info.p3); await esp(400);
+ok('2 puntos menos desde la ficha', (await ev(([pid, B]) => window.E.calc.cal(window.E.data.grupoActual(), pid, B).final, [info.p3, BETO])) === info.c3[1] - 20);
+// suspensión nueva con «bajarle 1 punto» palomeado (Ana, en el 2.º parcial)
+await ev(id => { location.hash = '#/alumno/' + id; }, ANA); await esp(600);
+const p2 = await ev(() => window.E.data.parciales()[1]);
+await ev(p2 => { const d = document.querySelector('details.sub'); if (d) d.open = true; document.getElementById('su-desde').value = window.E.u.addDays(p2.inicio, 3); document.getElementById('su-reg').value = window.E.u.addDays(p2.inicio, 5); }, p2);
+ok('el formulario trae «bajarle 1 punto» palomeado', await ev(() => !!document.getElementById('su-menos1') && document.getElementById('su-menos1').checked));
+await ev(() => document.querySelector('[data-act=su-guarda]').click()); await esp(500);
+ok('al guardar la suspensión se baja 1 punto en ese parcial', (await ev(([pid, A]) => window.E.susp.menos(window.E.data.grupoActual(), pid, A), [p2.id, ANA])) === 1);
+// quitar
+await ev(pid => { location.hash = '#/menos/' + pid; }, info.p3); await esp(500);
+await ev(C => { const c = document.querySelector('[data-ch=su-menos-ck][data-aid="' + C + '"]'); c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); }, CARLA); await esp(400);
+ok('quitar el punto menos regresa la calificación', (await ev(([pid, Cc]) => window.E.calc.cal(window.E.data.grupoActual(), pid, Cc).final, [info.p3, CARLA])) === info.c3[2]);
+await p.screenshot({ path: OUT + '/menos.png', fullPage: true });
+ok('sin errores de página', errs.length === 0, errs.join(' | '));
+await b.close();

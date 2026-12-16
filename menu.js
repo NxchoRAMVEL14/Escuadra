@@ -93,6 +93,7 @@
       ['precierre', 'check', 'Pre-cierre', 'Lo que falta para el acta'],
       ['finsem', 'check', 'Cierre de semestre', 'Pasos, tabla final y extraordinarios'],
       ['regul', 'book', 'Regularización', 'Curso, examen y acta de los que reprueban'],
+      ['menos', 'alert', 'Punto menos por suspensión', 'Baja 1 punto (de 10) en el parcial a los suspendidos'],
       ['consejo', 'chart', 'Consejo técnico', 'Reporte de cada grupo: imprimir o proyectar'],
       ['resultadosmas', 'chart', 'Resultados', 'Indicadores, juntas y autoevaluación'],
       ['calendario', 'cal', 'Calendario', 'Parciales, asuetos y horas'],
