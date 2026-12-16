@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#07283d">
+<title>Resultados · Premios Juventud CETAC 19</title>
+<link rel="icon" href="logo-cetac.svg">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#07283d;color:#f3f7fa;font:16px/1.45 system-ui,Roboto,Arial,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 18px 50px}h1{font-size:25px;margin:0;color:#f3c34b;line-height:1.2}h2{font-size:19px;margin:28px 0 8px;color:#f3c34b}
+.mut{color:#b9d0df;font-size:14.5px}.big{font-size:34px;font-weight:700;margin:12px 0 0}
+.g{border-bottom:1px solid #28506a;padding:12px 0}.g span{display:block;color:#b9d0df;font-size:14.5px}.g b{font-size:22px}.em{color:#ffd9a0;font-size:15px;margin:4px 0 0}
+button{font:inherit;min-height:46px;border-radius:10px;border:0;background:#f3c34b;color:#17212a;font-weight:700;padding:8px 16px;margin:10px 8px 0 0;cursor:pointer}
+button.s{background:#0d3850;color:#fff;border:1.5px solid #3f6f8c}
+details{border-bottom:1px solid #28506a;padding:10px 0}summary{cursor:pointer;font-weight:600;min-height:28px}
+.f{display:grid;grid-template-columns:130px minmax(0,1fr) 28px;gap:8px;align-items:center;margin:6px 0}.f i{display:block;height:12px;background:#4aa3d6;border-radius:3px}.f em{font-style:normal;text-align:right}
+select{font:inherit;min-height:46px;border-radius:10px;padding:8px;max-width:100%}
+</style>
+</head>
+<body><main id="m"><p>Cargando…</p></main>
+<script src="config.js"></script>
+<script>
+(function(){'use strict';
+const C=['Mejor guion original','Mejor película de suspenso','Mejor película de ciencia ficción','Mejor doblaje','El rostro más bello del CETAC'];
+const k=decodeURIComponent(location.hash.slice(1)),cfg=window.ESCUADRA_CONFIG||{},m=document.getElementById('m');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function rpc(f,b){const r=await fetch(cfg.supabaseUrl+'/rest/v1/rpc/'+f,{method:'POST',headers:{apikey:cfg.supabaseAnonKey,'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw 0;return r.json()}
+async function copia(t,b){try{await navigator.clipboard.writeText(t);b.textContent='Copiado'}catch(e){prompt('Copia el texto:',t)}}
+async function pinta(){let d;try{d=await rpc('premios_panel',{p_clave:k})}catch(e){m.innerHTML='<h1>Sin conexión</h1><p>Revisa tu internet y recarga.</p>';return}
+ if(!d.ok){m.innerHTML='<h1>Este panel es privado</h1><p>Ábrelo con el link completo que tiene Nacho.</p>';return}
+ const P=d.info.profes,n=i=>(P.find(p=>p.id===i)||{}).n,ya=P.filter(p=>p.ya),fa=P.filter(p=>!p.ya),ab=d.info.abierto;
+ const vt=(c,p)=>(d.conteo.find(x=>x.c===c&&x.p===p)||{n:0}).n;
+ m.innerHTML='<h1>Premios Juventud CETAC 19</h1><p class="big">'+ya.length+' de '+P.length+' ya votaron</p><p class="mut">'+(ab?'Abierta. Cierra el viernes 18 de diciembre a las 9:00 pm. Esto se actualiza solo.':'Votación cerrada. Estos son los resultados finales.')+(d.boletas!==ya.length?' Hay '+d.boletas+' votos guardados, porque habilitaste algún nombre otra vez.':'')+'</p>'+
+ '<h2>'+(ab?'Van ganando':'Ganadores')+'</h2>'+C.map((c,i)=>{const g=d.ganadores[i],e=d.empates[i]||[];return '<div class="g"><span>'+c+'</span><b>'+(g?esc(n(g)):'Sin votos todavía')+'</b>'+(g?' · '+vt(i+1,g)+(vt(i+1,g)===1?' voto':' votos'):'')+(g&&e.length?'<p class="em">Empate con '+e.map(x=>esc(n(x))).join(', ')+'. Que lo decida la pirinola.</p>':'')+'</div>'}).join('')+
+ '<button id="cr">Copiar ganadores</button><p class="mut">Un premio por persona: si alguien va primero en dos, se queda con el que tiene más votos y el otro pasa al siguiente lugar.</p>'+
+ '<h2>Todos los votos</h2>'+C.map((c,i)=>{const f=d.conteo.filter(x=>x.c===i+1),mx=f.length?f[0].n:1;return '<details data-d="'+i+'"><summary>'+c+'</summary>'+(f.map(x=>'<div class="f"><span>'+esc(n(x.p))+'</span><i style="width:'+Math.round(x.n/mx*100)+'%"></i><em>'+x.n+'</em></div>').join('')||'<p class="mut">Sin votos todavía.</p>')+'</details>'}).join('')+
+ '<h2>Faltan por votar ('+fa.length+')</h2><p>'+(fa.map(p=>esc(p.n)).join(', ')||'Nadie, ya votaron todos.')+'</p>'+(ab&&fa.length?'<button id="cf">Copiar recordatorio</button>':'')+
+ (ab&&ya.length?'<h2>¿Alguien votó con el nombre de otro?</h2><p class="mut">Habilita el nombre para que esa persona pueda votar. El voto que ya entró no se borra, porque es secreto.</p><select id="sx" aria-label="Nombre"><option value="">Elige un nombre</option>'+ya.map(p=>'<option value="'+p.id+'">'+esc(p.n)+'</option>').join('')+'</select> <button class="s" id="hx">Habilitar</button>':'');
+ const on=(i,f)=>{const e=document.getElementById(i);if(e)e.onclick=()=>f(e)};
+ on('cr',b=>copia('Premios Juventud CETAC 19 · 2026\n'+C.map((c,i)=>c+': '+(n(d.ganadores[i])||'sin votos')).join('\n'),b));
+ on('cf',b=>copia('Faltan por votar en los Premios Juventud CETAC 19: '+fa.map(p=>p.n).join(', ')+'.\nCierra el viernes a las 9 pm: '+location.href.split('#')[0].replace('premios-panel','premios'),b));
+ on('hx',async()=>{const i=+document.getElementById('sx').value;if(i&&confirm('¿Habilitar otra vez a '+n(i)+'?')){try{await rpc('premios_reabrir',{p_clave:k,p_yo:i})}catch(e){alert('No se pudo. Intenta de nuevo.')}pinta()}})}
+pinta();setInterval(()=>{const s=document.getElementById('sx');if(!document.hidden&&!(s&&s.value)&&!document.querySelector('details[open]'))pinta()},30000);
+})();
+</script></body></html>
