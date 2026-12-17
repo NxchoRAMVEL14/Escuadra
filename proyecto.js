@@ -34,7 +34,7 @@
   // nombre del proyecto del equipo: el suyo; si no tiene, el de su mecanismo del parcial anterior (versión hidráulica)
   PJ.proyDe = (g, pid, eq) => { if (!eq) return ''; if (eq.proy) return eq.proy; const pr = PJ.previo(g, pid, eq); return pr && pr.eq.proy ? pr.eq.proy + ' (versión hidráulica)' : ''; };
   PJ.def = (g, pid) => { const c = PJ.doc(g, pid).def; if (c && Array.isArray(c.et)) return Object.assign({ propio: true }, c, VIEJO[c.nombre] ? { nombre: VIEJO[c.nombre] } : {}); const b = base(g, pid); return b ? Object.assign({ propio: false }, b) : null; };
-  if (E.undo && E.undo.NOMBRE) ['pj-eq-nuevo', 'pj-eq-del', 'pj-edit-ok', 'pj-def-nom', 'pj-et-t', 'pj-et-f', 'pj-et-sube', 'pj-et-baja', 'pj-et-del', 'pj-et-add', 'pj-et-guion', 'pj-et-orig', 'pj-proy', 'pj-st', 'pj-nom', 'pj-nota', 'pj-mover', 'pj-armar'].forEach(k => { E.undo.NOMBRE[k] = 'proyecto'; });
+  if (E.undo && E.undo.NOMBRE) ['pj-eq-nuevo', 'pj-eq-del', 'pj-edit-ok', 'pj-np', 'pj-def-nom', 'pj-et-t', 'pj-et-f', 'pj-et-sube', 'pj-et-baja', 'pj-et-del', 'pj-et-add', 'pj-et-guion', 'pj-et-orig', 'pj-proy', 'pj-st', 'pj-nom', 'pj-nota', 'pj-mover', 'pj-armar'].forEach(k => { E.undo.NOMBRE[k] = 'proyecto'; });
   // un proyecto por submódulo: si el submódulo dura dos parciales (de corrido), se lleva en el primero
   PJ.parciales = g => { const vistos = {}; return D.parciales().filter(p => { const k = E.clases.smKey(g, p.id); if (!PJ.ETAPAS[k] || vistos[k]) return false; vistos[k] = true; return true; }); };
   PJ.canon = (g, pid) => { const k = E.clases.smKey(g, pid), p = PJ.parciales(g).find(x => E.clases.smKey(g, x.id) === k); return p ? p.id : pid; };
@@ -45,7 +45,10 @@
     try { ps.forEach(pp => E.clases.plan(g, pp.id).bloques.forEach(b => { if (b.perdida) return; b.parts.forEach(pt => { if (!pt.sigue) fin[pt.it.id] = b.fecha; }); })); } catch (e) { }
     return def.et.map(e => { const fg = (e.base || []).map(i => fin[i]).filter(Boolean).sort().slice(-1)[0] || null; return { id: e.id, t: e.t, f: e.f || fg, fg: fg, man: !!e.f }; });
   };
+  // v1.57.0: equipo que no presentó el proyecto (en ese parcial): 0 en la calificación del proyecto y sin avisos de atraso
+  PJ.np = (g, pid, eqId) => !!((PJ.doc(g, pid).np || {})[eqId]);
   PJ.estado = (g, pid, eq, hoy) => {
+    if (PJ.np(g, pid, eq.id)) { const ms0 = PJ.metas(g, pid) || [], st0 = ((PJ.doc(g, pid).etapas || {})[eq.id]) || {}; return { nv: 'np', atr: [], listas: ms0.filter(m => (st0[m.id] || {}).st === 'ok').length, total: ms0.length, sig: null, st: st0 }; }
     hoy = hoy || u.today(); const ms = PJ.metas(g, pid) || [], st = ((PJ.doc(g, pid).etapas || {})[eq.id]) || {};
     const atr = ms.filter(m => m.f && m.f < hoy && (st[m.id] || {}).st !== 'ok').map(m => ({ m: m, dias: u.diffDays(m.f, hoy) }));
     const listas = ms.filter(m => (st[m.id] || {}).st === 'ok').length, maxd = atr.reduce((a, x) => Math.max(a, x.dias), 0);
@@ -53,7 +56,7 @@
     const sig = ms.find(m => (st[m.id] || {}).st !== 'ok' && !(m.f && m.f < hoy));
     return { nv: nv, atr: atr, listas: listas, total: ms.length, sig: sig, st: st };
   };
-  const NV = { ok: ['🟢', 'Al día'], warn: ['🟡', 'Una etapa atrasada'], bad: ['🔴', 'Atrasado'] };
+  const NV = { ok: ['🟢', 'Al día'], warn: ['🟡', 'Una etapa atrasada'], bad: ['🔴', 'Atrasado'], np: ['🚫', 'No presentó proyecto'] };
 
   /* ---------- vista ---------- */
   V.proyecto = pid => {
@@ -64,18 +67,19 @@
     let h = '<div class="filters">' + ps.map(x => '<a class="tab ' + (x.id === pid ? 'on' : '') + '" href="#/proyecto/' + x.id + '">' + esc(x.nombre) + ' · ' + esc((PJ.def(g, x.id) || {}).nombre || '') + '</a>').join('') + '</div>';
     if (!eqs.length || E.ui.pjEdit === pid) return { t: 'Proyecto', h: h + editor(g, pid, al, eqs) };
     if (E.ui.pjEt === pid) return { t: 'Proyecto', h: h + editorEt(g, pid, def, eqs, ms) };
-    const est = eqs.filter(eq => eq.al.length).map(eq => ({ eq: eq, r: PJ.estado(g, pid, eq, hoy) })), cnt = { ok: 0, warn: 0, bad: 0 }; est.forEach(x => cnt[x.r.nv]++);
+    const est = eqs.filter(eq => eq.al.length).map(eq => ({ eq: eq, r: PJ.estado(g, pid, eq, hoy) })), cnt = { ok: 0, warn: 0, bad: 0, np: 0 }; est.forEach(x => cnt[x.r.nv]++);
     h += card('<div class="row between gap wrap"><h3>🧩 ' + esc(def.nombre) + ' · ' + esc(p.nombre) + '</h3>' + '<span class="row gap">' + btn('✏️ Editar proyecto', 'pj-et-edit', 'data-pid="' + pid + '"', 'small') + btn('Editar equipos', 'pj-edit', 'data-pid="' + pid + '"', 'small ghost') + '</span></div>' +
       '<p class="muted small">Toca una etapa para cambiarla: ○ pendiente → ◐ en proceso → ✓ lista. La fecha meta es la que pongas en «✏️ Editar proyecto»; si no pones una, es el día que toca esa clase en tu guion (se mueve sola si recorres clases).</p>' +
-      '<div class="pj-res"><span class="chip ok">🟢 ' + cnt.ok + ' al día</span><span class="chip warn">🟡 ' + cnt.warn + '</span><span class="chip bad">🔴 ' + cnt.bad + '</span></div>' +
+      '<div class="pj-res"><span class="chip ok">🟢 ' + cnt.ok + ' al día</span><span class="chip warn">🟡 ' + cnt.warn + '</span><span class="chip bad">🔴 ' + cnt.bad + '</span>' + (cnt.np ? '<span class="chip">🚫 ' + cnt.np + ' no presentó</span>' : '') + '</div>' +
       '<details class="sub" data-sec="pj-metas"><summary>Fechas meta de las etapas</summary><ol class="small">' + ms.map(m => '<li>' + esc(m.t) + ': <b>' + (m.f ? u.fCorta(m.f) : 'sin fecha') + '</b>' + (m.man ? ' <span class="chip small">a mano</span>' : '') + (m.f && m.f < hoy ? ' <span class="muted">(ya pasó)</span>' : '') + '</li>').join('') + '</ol></details>');
-    est.sort((a, b) => ({ bad: 0, warn: 1, ok: 2 })[a.r.nv] - ({ bad: 0, warn: 1, ok: 2 })[b.r.nv]).forEach(x => {
+    est.sort((a, b) => ({ bad: 0, warn: 1, ok: 2, np: 3 })[a.r.nv] - ({ bad: 0, warn: 1, ok: 2, np: 3 })[b.r.nv]).forEach(x => {
       const eq = x.eq, r = x.r, mi = eq.al.map(id => D.alumno(g, id)).filter(Boolean);
-      h += card('<div class="row between gap wrap"><h3>' + NV[r.nv][0] + ' ' + esc(eq.nombre) + (PJ.proyDe(g, pid, eq) ? ' · <span class="pj-proy">' + esc(PJ.proyDe(g, pid, eq)) + '</span>' : '') + '</h3><span class="chip ' + r.nv + '">' + r.listas + ' de ' + r.total + ' etapas</span></div>' +
+      h += card('<div class="row between gap wrap"><h3>' + NV[r.nv][0] + ' ' + esc(eq.nombre) + (PJ.proyDe(g, pid, eq) ? ' · <span class="pj-proy">' + esc(PJ.proyDe(g, pid, eq)) + '</span>' : '') + '</h3><span class="chip ' + r.nv + '">' + (r.nv === 'np' ? 'No presentó' : r.listas + ' de ' + r.total + ' etapas') + '</span></div>' +
         '<p class="small muted">' + mi.map(a => '<a href="#/alumno/' + a.id + '">' + esc(corto(a.nombre)) + '</a>').join(', ') + '</p>' +
-        (r.atr.length ? '<p class="note ' + r.nv + ' small">Atrasado en: ' + r.atr.map(z => esc(z.m.t) + ' (meta ' + u.fCorta(z.m.f) + ', hace ' + z.dias + (z.dias === 1 ? ' día' : ' días') + ')').join('; ') + '.</p>' : r.sig ? '<p class="small">Sigue: <b>' + esc(r.sig.t) + '</b>' + (r.sig.f ? ' · meta ' + u.fCorta(r.sig.f) : '') + '</p>' : '<p class="note ok small">¡Todas las etapas listas! 🎉</p>') +
+        (r.nv === 'np' ? '<p class="note bad small">🚫 <b>No presentó el proyecto.</b> Cada integrante lleva 0 en la calificación del proyecto de este parcial.</p>' : r.atr.length ? '<p class="note ' + r.nv + ' small">Atrasado en: ' + r.atr.map(z => esc(z.m.t) + ' (meta ' + u.fCorta(z.m.f) + ', hace ' + z.dias + (z.dias === 1 ? ' día' : ' días') + ')').join('; ') + '.</p>' : r.sig ? '<p class="small">Sigue: <b>' + esc(r.sig.t) + '</b>' + (r.sig.f ? ' · meta ' + u.fCorta(r.sig.f) : '') + '</p>' : '<p class="note ok small">¡Todas las etapas listas! 🎉</p>') +
         '<div class="pj-et">' + ms.map(m => { const s = (r.st[m.id] || {}).st || '', late = m.f && m.f < hoy && s !== 'ok'; return '<button type="button" class="pj-e ' + (ST[s][2] || '') + (late ? ' late' : '') + '" data-act="pj-st" data-pid="' + pid + '" data-eq="' + eq.id + '" data-et="' + m.id + '" title="' + esc(ST[s][1]) + '"><b>' + ST[s][0] + '</b><span>' + esc(m.t) + '</span><small>' + (m.f ? u.fCorta(m.f) : '—') + '</small></button>'; }).join('') + '</div>' +
-        '<label class="fld mt"><span>Nota del equipo (qué les falta, acuerdos)</span><input data-ch="pj-nota" data-pid="' + pid + '" data-eq="' + eq.id + '" value="' + esc(eq.nota || '') + '" placeholder="Ej. traen tornillos M3 el lunes"></label>', 'pj-card ' + r.nv);
+        '<label class="fld mt"><span>Nota del equipo (qué les falta, acuerdos)</span><input data-ch="pj-nota" data-pid="' + pid + '" data-eq="' + eq.id + '" value="' + esc(eq.nota || '') + '" placeholder="Ej. traen tornillos M3 el lunes"></label>' +
+        '<div class="row end mt">' + btn(r.nv === 'np' ? '↩ Sí presentó (quitar)' : '🚫 No presentó proyecto', 'pj-np', 'data-pid="' + pid + '" data-eq="' + eq.id + '"', 'small ' + (r.nv === 'np' ? '' : 'ghost')) + '</div>', 'pj-card ' + (r.nv === 'np' ? 'bad' : r.nv));
     });
     h += '<p class="muted small">Sugerencia: revísenlo juntos 5 minutos cada semana; cada equipo dice qué etapa cierra y qué necesita. Ver el avance seguido ayuda a no dejar todo para el final.</p>';
     return { t: 'Proyecto', h: h };
@@ -119,7 +123,7 @@
   PJ.inicioHTML = (g, hoy) => {
     const p0 = C.parcialActual(hoy); if (!p0 || !PJ.def(g, PJ.canon(g, p0.id))) return ''; const p = C.parcial(PJ.canon(g, p0.id));
     const dp = PJ.doc(g, p.id), eqs = dp.equipos || []; if (!eqs.length || !Object.keys(dp.etapas || {}).some(k => Object.keys(dp.etapas[k] || {}).length)) return ''; // solo si ya llevas el avance
-    const mal = eqs.map(eq => ({ eq: eq, r: PJ.estado(g, p.id, eq, hoy) })).filter(x => x.r.nv !== 'ok');
+    const mal = eqs.map(eq => ({ eq: eq, r: PJ.estado(g, p.id, eq, hoy) })).filter(x => x.r.nv !== 'ok' && x.r.nv !== 'np');
     if (!mal.length) return '';
     return card('<h3>🧩 Proyecto: equipos atrasados</h3><ul class="risk">' + mal.map(x => '<li><span>' + NV[x.r.nv][0] + ' <b>' + esc(x.eq.nombre) + '</b><br><small class="muted">' + x.r.atr.map(z => esc(z.m.t)).join(', ') + '</small></span><span class="chip ' + x.r.nv + '">' + x.r.atr.length + (x.r.atr.length === 1 ? ' etapa' : ' etapas') + '</span></li>').join('') + '</ul>' + link('Ver avance', 'proyecto/' + p.id, 'small primary'));
   };
@@ -167,6 +171,11 @@
     if (eq.al.length && !confirm('¿Quitar el ' + eq.nombre + '? Sus ' + eq.al.length + ' integrantes quedan sin equipo y se pierde el avance de este equipo.')) return;
     upd(pid, d => { d.equipos = d.equipos.filter(e => e.id !== eq.id); delete d.etapas[eq.id]; });
   };
+  A['pj-np'] = el => { const g = D.grupoActual(), pid = el.dataset.pid, eqId = el.dataset.eq, eq = (PJ.doc(g, pid).equipos || []).find(e => e.id === eqId); if (!eq) return; const ya = PJ.np(g, pid, eqId);
+    if (!ya && !confirm('¿' + eq.nombre + ' no presentó el proyecto? Cada integrante llevará 0 en la calificación del proyecto de este parcial.')) return;
+    upd(pid, d => { d.np = d.np || {}; if (ya) delete d.np[eqId]; else d.np[eqId] = u.today(); });
+    if (E.pruebas) { if (ya) E.pruebas.quitaCero(g, pid, eqId); else E.pruebas.sync(g, pid, eqId); }
+    u.toast(ya ? eq.nombre + ': se quitó «No presentó»' : eq.nombre + ': no presentó proyecto (0 en el proyecto)', 'ok', 3200); };
   CH['pj-nota'] = el => upd(el.dataset.pid, d => { const eq = d.equipos.find(e => e.id === el.dataset.eq); if (eq) eq.nota = el.value.trim(); });
   // la primera vez que editas, las etapas del programa se copian al proyecto (conservan su id, así el avance se queda)
   const updDef = (pid, fn) => upd(pid, (d, g) => { if (!d.def || !Array.isArray(d.def.et)) { const b = base(g, pid); if (!b) return; d.def = b; } fn(d.def, d, g); });

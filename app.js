@@ -2,8 +2,9 @@
 (function () {
   'use strict';
   const E = window.E, u = E.u, S = E.store, D = E.data;
-  E.VERSION = '1.56.0';
+  E.VERSION = '1.57.0';
   E.CHANGELOG = [
+            { v: '1.57.0', f: '2026-12-17', t: 'Proyecto: botón «🚫 No presentó proyecto» en cada equipo (1.º, 2.º y 3.er parcial). Pone 0 en la calificación del proyecto a cada integrante (en la actividad de la prueba del proyecto de ese parcial), el equipo sale como «No presentó» y deja de aparecer como atrasado en Inicio. «↩ Sí presentó» lo quita y borra ese 0.' },
             { v: '1.56.0', f: '2026-12-16', t: 'En el curso de regularización, el dado 🎲 del proyector solo elige al azar entre los alumnos que van a regularización (también en los ejercicios de cada tema que abres desde ahí).' },
             { v: '1.55.0', f: '2026-12-15', t: 'Proyectar el curso de regularización como en clase (Regularización → Proyectar el curso): un recorrido por día con portada, agenda, cada tema, ejercicios del banco y diagramas escalera (el enunciado y luego la solución dibujada), y el día 2 un simulacro del examen. Modo intensivo (lo esencial, conceptos, ejemplo, 2 preguntas y 2 ejercicios por tema) o completo (el tema como en clase, con figuras y videos). También solo escalera, solo simulacro o un tema a la vez. Arreglo: el plan del curso y la guía por alumno mostraban la clave del tema en vez de su título.' },
             { v: '1.54.0', f: '2026-12-15', t: 'Punto menos por suspensión (Más → Punto menos por suspensión y en la ficha del alumno): a los suspendidos por acumulación de reportes se les baja 1 punto (de 10) en el parcial, además de sus faltas. La app sugiere a los que tienen suspensión dentro del parcial y los aplicas con un toque; en la ficha puedes poner 1 o 2 puntos por parcial, y al anotar una suspensión viene palomeado «bajarle 1 punto en ese parcial». Se resta de la calificación del parcial, así sale igual en Calificaciones, la final del semestre, el acta, la boleta y la entrega.' },
